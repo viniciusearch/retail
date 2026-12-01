@@ -1,0 +1,327 @@
+{% extends "base.html" %}
+
+{% block title %}Perfis de Cargo{% endblock %}
+
+{% block page_title %}Perfis de Cargo{% endblock %}
+{% block page_subtitle %}Catálogos de Software por Cargo{% endblock %}
+{% block breadcrumb_active %}Perfis de Cargo{% endblock %}
+
+{% block content %}
+<div class="container-fluid" x-data="gerenciarPerfisCargo()">
+    <!-- Header -->
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-8">
+            <h2 class="mb-0">
+                <i class="fas fa-user-tie me-2 text-primary"></i>Perfis de Cargo
+            </h2>
+            <p class="text-muted mb-0">Defina quais programas cada cargo exige</p>
+        </div>
+    </div>
+
+    <!-- Alerta Informativo -->
+    <div class="alert alert-info mb-4">
+        <i class="fas fa-info-circle me-2"></i>
+        <strong>Como funciona:</strong> Selecione um cargo para definir quais programas são obrigatórios ou opcionais. 
+        Isso será usado para verificar a conformidade dos ativos vinculados a usuários com este cargo.
+    </div>
+
+    <!-- Loading State -->
+    <div x-show="carregando" class="text-center py-5">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Carregando...</span>
+        </div>
+        <p class="mt-3 text-muted">Carregando perfis de cargo...</p>
+    </div>
+
+    <!-- Lista de Cargos (Cards) -->
+    <div class="row g-3 mb-4" x-show="!carregando">
+        <template x-if="cargos.length === 0">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-body text-center py-5">
+                        <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
+                        <p class="text-muted">Nenhum cargo cadastrado. Cadastre cargos primeiro em <a href="/cargos">Gerenciar Cargos</a>.</p>
+                    </div>
+                </div>
+            </div>
+        </template>
+
+        <template x-for="cargo in cargos" :key="cargo.id">
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div style="flex: 1; min-width: 0;">
+                                <h5 class="card-title mb-1" x-text="cargo.nome || 'Sem nome'"></h5>
+                                <small class="text-muted" x-show="cargo.descricao" x-text="cargo.descricao"></small>
+                            </div>
+                            <span class="badge bg-primary ms-2" x-text="(cargo.total_programas || 0) + ' programas'"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="text-muted">Obrigatórios:</span>
+                                <span class="fw-bold text-success" x-text="cargo.total_obrigatorios || 0"></span>
+                            </div>
+                            <div class="d-flex justify-content-between small">
+                                <span class="text-muted">Opcionais:</span>
+                                <span class="fw-bold text-info" x-text="(cargo.total_programas || 0) - (cargo.total_obrigatorios || 0)"></span>
+                            </div>
+                        </div>
+
+                        <button class="btn btn-outline-primary w-100" @click="editarPerfil(cargo)">
+                            <i class="fas fa-edit me-2"></i>Configurar Programas
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <!-- Modal de Configuração -->
+    <div class="modal fade" id="modalPerfilCargo" tabindex="-1" x-ref="modalPerfilCargo">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">
+                        <i class="fas fa-user-tie me-2"></i>
+                        Configurar Perfil: <span x-text="cargoSelecionado?.nome"></span>
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" @click="fecharModal()"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-4">
+                        <!-- Lista de Programas Disponíveis -->
+                        <div class="col-md-6">
+                            <h6 class="text-muted mb-3">
+                                <i class="fas fa-list me-2"></i>Programas Disponíveis
+                            </h6>
+                            <div class="mb-3">
+                                <input type="text" class="form-control" placeholder="Buscar programa..."
+                                       x-model="buscaPrograma" @input="filtrarProgramasDisponiveis()">
+                            </div>
+                            <div class="list-group" style="max-height: 400px; overflow-y: auto;">
+                                <template x-for="prog in programasDisponiveis" :key="prog.id">
+                                    <div class="list-group-item d-flex justify-content-between align-items-center">
+                                        <div style="flex: 1; min-width: 0;">
+                                            <div class="fw-bold" x-text="prog.nome"></div>
+                                            <small class="text-muted">
+                                                <span x-text="prog.categoria || '-'"></span> • 
+                                                <span x-text="prog.tipo || '-'"></span>
+                                            </small>
+                                        </div>
+                                        <button class="btn btn-sm btn-outline-primary ms-2" @click="adicionarPrograma(prog)">
+                                            <i class="fas fa-plus"></i>
+                                        </button>
+                                    </div>
+                                </template>
+                                <template x-if="programasDisponiveis.length === 0">
+                                    <div class="list-group-item text-center text-muted py-3">
+                                        Nenhum programa encontrado
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <!-- Programas Associados ao Cargo -->
+                        <div class="col-md-6">
+                            <h6 class="text-muted mb-3">
+                                <i class="fas fa-check-circle me-2"></i>Programas do Cargo
+                                <span class="badge bg-primary ms-2" x-text="programasCargo.length"></span>
+                            </h6>
+                            <div class="list-group" style="max-height: 400px; overflow-y: auto;">
+                                <template x-for="(prog, index) in programasCargo" :key="prog.programa_id">
+                                    <div class="list-group-item">
+                                        <div class="d-flex justify-content-between align-items-start mb-2">
+                                            <div style="flex: 1; min-width: 0;">
+                                                <div class="fw-bold" x-text="prog.nome"></div>
+                                                <small class="text-muted">
+                                                    <span x-text="prog.categoria || '-'"></span> • 
+                                                    <span x-text="prog.fornecedor || '-'"></span>
+                                                </small>
+                                            </div>
+                                            <button class="btn btn-sm btn-outline-danger ms-2" @click="removerPrograma(index)">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </div>
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" 
+                                                   :id="'obrig-' + prog.programa_id"
+                                                   :checked="prog.obrigatorio"
+                                                   @change="toggleObrigatorio(index)">
+                                            <label class="form-check-label" :for="'obrig-' + prog.programa_id">
+                                                <span class="badge" :class="prog.obrigatorio ? 'bg-danger' : 'bg-secondary'">
+                                                    <span x-text="prog.obrigatorio ? 'Obrigatório' : 'Opcional'"></span>
+                                                </span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </template>
+                                <template x-if="programasCargo.length === 0">
+                                    <div class="list-group-item text-center text-muted py-3">
+                                        Nenhum programa associado. Adicione programas da lista ao lado.
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @click="fecharModal()">Cancelar</button>
+                    <button type="button" class="btn btn-success" @click="salvarPerfil()" :disabled="salvando">
+                        <span x-show="salvando" class="spinner-border spinner-border-sm me-2"></span>
+                        <i class="fas fa-save me-2" x-show="!salvando"></i>
+                        Salvar Perfil
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function gerenciarPerfisCargo() {
+    return {
+        cargos: [],
+        cargoSelecionado: null,
+        programasCargo: [],
+        todosProgramas: [],
+        programasDisponiveis: [],
+        buscaPrograma: '',
+        salvando: false,
+        carregando: true,
+        modalInstance: null,
+
+        async init() {
+            await this.carregarCargos();
+        },
+
+        async carregarCargos() {
+            this.carregando = true;
+            try {
+                const response = await fetch('/api/perfis-cargo');
+                const data = await response.json();
+                
+                if (response.ok) {
+                    this.cargos = data;
+                } else {
+                    Swal.fire('Erro', data.erro || 'Falha ao carregar perfis de cargo', 'error');
+                }
+            } catch (error) {
+                console.error('Erro ao carregar cargos:', error);
+                Swal.fire('Erro', 'Falha ao carregar perfis de cargo', 'error');
+            } finally {
+                this.carregando = false;
+            }
+        },
+
+        async editarPerfil(cargo) {
+            this.cargoSelecionado = cargo;
+            this.buscaPrograma = '';
+            this.programasCargo = [];
+            this.todosProgramas = [];
+            this.programasDisponiveis = [];
+
+            try {
+                const response = await fetch(`/api/perfis-cargo/${cargo.id}`);
+                const data = await response.json();
+
+                if (response.ok) {
+                    this.programasCargo = data.programas || [];
+                    this.todosProgramas = data.todos_programas || [];
+                    this.filtrarProgramasDisponiveis();
+
+                    const modalEl = this.$refs.modalPerfilCargo;
+                    this.modalInstance = new bootstrap.Modal(modalEl);
+                    this.modalInstance.show();
+                } else {
+                    Swal.fire('Erro', data.erro || 'Falha ao carregar dados do perfil', 'error');
+                }
+            } catch (error) {
+                console.error('Erro ao carregar perfil:', error);
+                Swal.fire('Erro', 'Falha ao carregar dados do perfil', 'error');
+            }
+        },
+
+        filtrarProgramasDisponiveis() {
+            const busca = this.buscaPrograma.toLowerCase();
+            const idsCargo = this.programasCargo.map(p => p.programa_id);
+
+            this.programasDisponiveis = this.todosProgramas.filter(p => {
+                const matchBusca = !busca || p.nome.toLowerCase().includes(busca);
+                const naoAdicionado = !idsCargo.includes(p.id);
+                return matchBusca && naoAdicionado;
+            });
+        },
+
+        adicionarPrograma(prog) {
+            this.programasCargo.push({
+                programa_id: prog.id,
+                nome: prog.nome,
+                categoria: prog.categoria,
+                fornecedor: prog.fornecedor,
+                tipo: prog.tipo,
+                obrigatorio: false
+            });
+            this.filtrarProgramasDisponiveis();
+        },
+
+        removerPrograma(index) {
+            this.programasCargo.splice(index, 1);
+            this.filtrarProgramasDisponiveis();
+        },
+
+        toggleObrigatorio(index) {
+            this.programasCargo[index].obrigatorio = !this.programasCargo[index].obrigatorio;
+        },
+
+        fecharModal() {
+            if (this.modalInstance) {
+                this.modalInstance.hide();
+            }
+            this.cargoSelecionado = null;
+            this.programasCargo = [];
+            this.todosProgramas = [];
+            this.programasDisponiveis = [];
+            this.buscaPrograma = '';
+        },
+
+        async salvarPerfil() {
+            if (!this.cargoSelecionado) return;
+
+            this.salvando = true;
+
+            try {
+                const payload = {
+                    programas: this.programasCargo.map(p => ({
+                        programa_id: p.programa_id,
+                        obrigatorio: p.obrigatorio
+                    }))
+                };
+
+                const response = await fetch(`/api/perfis-cargo/${this.cargoSelecionado.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    Toast.fire({ icon: 'success', title: data.mensagem });
+                    this.fecharModal();
+                    await this.carregarCargos();
+                } else {
+                    Swal.fire('Erro', data.erro || 'Falha ao salvar perfil', 'error');
+                }
+            } catch (error) {
+                console.error('Erro:', error);
+                Swal.fire('Erro', 'Falha na comunicação com o servidor', 'error');
+            } finally {
+                this.salvando = false;
+            }
+        }
+    }
+}
+</script>
+{% endblock %}

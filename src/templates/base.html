@@ -549,6 +549,12 @@
             </a>
           </li>
           <li class="nav-item">
+            <a class="nav-link {% if request.endpoint == 'web.gerenciar_cargos' %}active{% endif %}" href="/cargos" data-tooltip="Cargos">
+                <i class="fas fa-user-tie"></i>
+                <p>Cargos</p>
+            </a>
+          </li>
+          <li class="nav-item">
             <a class="nav-link {% if request.endpoint == 'web.upload_lote' %}active{% endif %}" href="/ativos/lote" data-tooltip="Upload em Lote">
               <i class="fas fa-file-upload"></i>
               <p>Upload em Lote</p>

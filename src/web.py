@@ -359,3 +359,21 @@ def gerenciar_locais():
 def gerenciar_setores():
     """Página de gerenciamento de setores"""
     return render_template('gerenciar_setores.html')
+
+@web_bp.route('/cargos')
+@login_required_wrapper
+def gerenciar_cargos():
+    """Página de gerenciamento de cargos"""
+    return render_template('gerenciar_cargos.html')
+
+@web_bp.route('/perfis-cargo')
+@login_required_wrapper
+def gerenciar_perfis_cargo():
+    """Página de gerenciamento de perfis de cargo (catálogos de software)"""
+    return render_template('gerenciar_perfis_cargo.html')
+
+@web_bp.route('/programas')
+@login_required_wrapper
+def gerenciar_programas():
+    """Página de gerenciamento de programas/softwares"""
+    return render_template('gerenciar_programas.html')

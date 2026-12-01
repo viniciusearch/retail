@@ -6,129 +6,489 @@
 {% block page_subtitle %}Visão geral do sistema{% endblock %}
 {% block breadcrumb_active %}Dashboard{% endblock %}
 
+{% block extra_css %}
+<style>
+    /* ============================================================
+       DASHBOARD - Estilo consistente com AdminLTE/Bootstrap
+       ============================================================ */
+
+    /* Header do dashboard */
+    .dashboard-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.75rem 0;
+        margin-bottom: 1.25rem;
+        border-bottom: 1px solid #dee2e6;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+    }
+
+    .dashboard-search {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        border: 1px solid #ced4da;
+        border-radius: 0.375rem;
+        padding: 0.4rem 0.75rem;
+        background: #fff;
+        min-width: 250px;
+        transition: border-color 0.15s ease;
+    }
+
+    .dashboard-search:focus-within {
+        border-color: #0d6efd;
+        box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.15);
+    }
+
+    .dashboard-search input {
+        border: none;
+        outline: none;
+        font-size: 0.875rem;
+        background: transparent;
+        width: 100%;
+        color: #212529;
+    }
+
+    .dashboard-search i {
+        color: #6c757d;
+    }
+
+    /* Cards KPI - estilo AdminLTE */
+    .kpi-card {
+        border: none;
+        border-radius: 0.25rem;
+        box-shadow: 0 0 1px rgba(0, 0, 0, 0.125), 0 1px 3px rgba(0, 0, 0, 0.2);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+        overflow: hidden;
+    }
+
+    .kpi-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.1);
+    }
+
+    .kpi-card .card-body {
+        padding: 1.25rem;
+    }
+
+    .kpi-label {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #6c757d;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        margin-bottom: 0.5rem;
+    }
+
+    .kpi-value {
+        font-size: 2rem;
+        font-weight: 700;
+        line-height: 1;
+        margin-bottom: 0.5rem;
+    }
+
+    .kpi-trend {
+        font-size: 0.8rem;
+        font-weight: 500;
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+
+    .trend-up { color: #198754; }
+    .trend-down { color: #dc3545; }
+    .trend-neutral { color: #6c757d; }
+
+    .kpi-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .kpi-icon i {
+        font-size: 1.25rem;
+    }
+
+    /* Cards de gráficos */
+    .chart-card {
+        border: none;
+        border-radius: 0.25rem;
+        box-shadow: 0 0 1px rgba(0, 0, 0, 0.125), 0 1px 3px rgba(0, 0, 0, 0.2);
+    }
+
+    .chart-card .card-header {
+        background: #fff;
+        border-bottom: 1px solid #dee2e6;
+        padding: 0.75rem 1.25rem;
+    }
+
+    .chart-card .card-header h6 {
+        font-weight: 600;
+        font-size: 0.95rem;
+        margin: 0;
+    }
+
+    /* Tabela de Setores e Locais */
+    .locais-table-card {
+        border: none;
+        border-radius: 0.25rem;
+        box-shadow: 0 0 1px rgba(0, 0, 0, 0.125), 0 1px 3px rgba(0, 0, 0, 0.2);
+        overflow: hidden;
+    }
+
+    .locais-table-card .card-header {
+        background: #fff;
+        border-bottom: 1px solid #dee2e6;
+        padding: 0.75rem 1.25rem;
+    }
+
+    /* Avatar circular estilo AdminLTE */
+    .local-avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 600;
+        font-size: 0.85rem;
+        flex-shrink: 0;
+        color: #fff;
+    }
+
+    .local-avatar--1 { background: #0d6efd; }
+    .local-avatar--2 { background: #198754; }
+    .local-avatar--3 { background: #fd7e14; }
+    .local-avatar--4 { background: #6f42c1; }
+    .local-avatar--5 { background: #d63384; }
+
+    .local-cell {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .local-cell strong {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 600;
+    }
+
+    .local-cell small {
+        color: #6c757d;
+        font-size: 0.75rem;
+    }
+
+    /* Barra de progresso */
+    .distribuicao-progress {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-width: 140px;
+    }
+
+    .distribuicao-bar {
+        flex: 1;
+        height: 8px;
+        background: #e9ecef;
+        border-radius: 4px;
+        overflow: hidden;
+    }
+
+    .distribuicao-fill {
+        height: 100%;
+        border-radius: 4px;
+        transition: width 0.4s ease;
+    }
+
+    .distribuicao-fill--high { background: #198754; }
+    .distribuicao-fill--medium { background: #ffc107; }
+    .distribuicao-fill--low { background: #dc3545; }
+
+    .distribuicao-label {
+        font-size: 0.75rem;
+        font-weight: 600;
+        min-width: 48px;
+        text-align: right;
+        color: #495057;
+    }
+
+    /* Alertas */
+    .dashboard-alert {
+        border-left: 4px solid;
+        border-radius: 0.25rem;
+    }
+
+    .dashboard-alert--danger {
+        border-left-color: #dc3545;
+        background: #fff5f5;
+    }
+
+    .dashboard-alert--warning {
+        border-left-color: #ffc107;
+        background: #fffbeb;
+    }
+
+    /* Accordion de drill-down */
+    .drilldown-accordion .accordion-item {
+        border: 1px solid #dee2e6;
+        border-radius: 0.25rem !important;
+        margin-bottom: 0.5rem;
+        overflow: hidden;
+    }
+
+    .drilldown-accordion .accordion-button {
+        font-weight: 600;
+        font-size: 0.9rem;
+        padding: 0.75rem 1rem;
+        background: #fff;
+    }
+
+    .drilldown-accordion .accordion-button:not(.collapsed) {
+        background: #f8f9fa;
+        color: #0d6efd;
+        box-shadow: none;
+    }
+
+    .drilldown-accordion .accordion-button:focus {
+        box-shadow: none;
+        border-color: #dee2e6;
+    }
+
+    .drilldown-accordion .accordion-body {
+        padding: 0;
+    }
+
+    .local-info-bar {
+        background: #f8f9fa;
+        padding: 0.75rem 1rem;
+        border-bottom: 1px solid #dee2e6;
+        font-size: 0.8rem;
+    }
+
+    .local-info-bar strong {
+        color: #495057;
+    }
+
+    .usuario-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.6rem 1rem;
+        border-bottom: 1px solid #e9ecef;
+        background: #fff;
+    }
+
+    .usuario-info {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .usuario-avatar {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 600;
+        font-size: 0.8rem;
+        color: #fff;
+        flex-shrink: 0;
+    }
+
+    .usuario-nome {
+        font-weight: 600;
+        font-size: 0.875rem;
+    }
+
+    .usuario-cargo {
+        color: #6c757d;
+        font-size: 0.75rem;
+        margin-left: 0.5rem;
+    }
+
+    .drilldown-accordion .table {
+        margin-bottom: 0;
+        font-size: 0.825rem;
+    }
+
+    .drilldown-accordion .table thead th {
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        background: #f8f9fa;
+        border-bottom: 1px solid #dee2e6;
+        padding: 0.5rem 0.75rem;
+    }
+
+    .drilldown-accordion .table tbody td {
+        padding: 0.5rem 0.75rem;
+        vertical-align: middle;
+    }
+
+    .ativos-sem-usuario {
+        background: #fff8e1;
+        border-top: 2px solid #ffc107;
+        padding: 1rem;
+        margin-top: 0.5rem;
+    }
+
+    .ativos-sem-usuario .section-title {
+        color: #856404;
+        font-weight: 600;
+        font-size: 0.875rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    /* Legendas do gráfico Analytics */
+    .analytics-legend {
+        display: flex;
+        gap: 1rem;
+        font-size: 0.8rem;
+        color: #495057;
+    }
+
+    .analytics-legend-item {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+
+    .legend-box {
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        border: 1px solid #6c757d;
+    }
+
+    .legend-box--solid { background: #198754; }
+    .legend-box--hatched {
+        background: repeating-linear-gradient(
+            45deg,
+            #93c5fd,
+            #93c5fd 2px,
+            #fff 2px,
+            #fff 4px
+        );
+    }
+
+    /* Responsivo */
+    @media (max-width: 768px) {
+        .kpi-value { font-size: 1.5rem; }
+        .dashboard-search { min-width: 100%; }
+        .kpi-icon { width: 40px; height: 40px; }
+        .kpi-icon i { font-size: 1rem; }
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="container-fluid" x-data="dashboardApp()" x-init="carregarDados()">
     
-    <!-- Loading State -->
-    <div x-show="carregando" class="text-center py-5">
-        <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
-            <span class="visually-hidden">Carregando...</span>
+    <!-- ==================== HEADER ==================== -->
+    <div class="dashboard-header">
+        <div class="dashboard-search">
+            <i class="fas fa-search"></i>
+            <input type="text" placeholder="Buscar local, setor ou usuário..." 
+                   x-model="buscaGeral" @input="filtrarLocais()">
         </div>
-        <p class="mt-3 text-muted">Carregando dados do dashboard...</p>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="/api/ativos/relatorio-pdf" class="btn btn-outline-secondary btn-sm">
+                <i class="fas fa-file-pdf me-1"></i> Exportar
+            </a>
+            <a href="/ativos/cadastrar" class="btn btn-primary btn-sm">
+                <i class="fas fa-plus me-1"></i> Novo Ativo
+            </a>
+        </div>
+    </div>
+
+    <!-- Loading -->
+    <div x-show="carregando" class="text-center py-5">
+        <div class="spinner-border text-primary" role="status"></div>
+        <p class="mt-3 text-muted">Carregando dashboard...</p>
     </div>
 
     <!-- Erro -->
     <div x-show="erro" class="alert alert-danger" x-text="erro"></div>
 
-    <!-- Conteúdo principal -->
     <template x-if="!carregando && !erro">
         <div>
             <!-- ==================== KPIs PRINCIPAIS ==================== -->
             <div class="row g-3 mb-4">
-                <!-- Total de Ativos -->
                 <div class="col-12 col-sm-6 col-lg-3">
-                    <div class="card border-0 shadow-sm h-100">
-                        <div class="card-body">
-                            <div class="d-flex justify-content-between align-items-start">
-                                <div>
-                                    <div class="text-muted small text-uppercase fw-bold mb-1">Total de Ativos</div>
-                                    <div class="display-6 fw-bold text-primary" x-text="kpis.total_ativos">0</div>
+                    <div class="card kpi-card h-100">
+                        <div class="card-body d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="kpi-label">Total de Ativos</div>
+                                <div class="kpi-value text-primary" x-text="kpis.total_ativos">0</div>
+                                <div class="kpi-trend trend-up">
+                                    <i class="fas fa-arrow-trend-up"></i>
+                                    <span x-text="kpis.em_uso + ' em uso'"></span>
                                 </div>
-                                <div class="bg-primary bg-opacity-10 rounded-circle p-3">
-                                    <i class="fas fa-boxes-stacked fa-2x text-primary"></i>
-                                </div>
+                            </div>
+                            <div class="kpi-icon bg-primary bg-opacity-10">
+                                <i class="fas fa-boxes-stacked text-primary"></i>
                             </div>
                         </div>
                     </div>
                 </div>
-
-                <!-- Em Uso -->
                 <div class="col-12 col-sm-6 col-lg-3">
-                    <div class="card border-0 shadow-sm h-100">
-                        <div class="card-body">
-                            <div class="d-flex justify-content-between align-items-start">
-                                <div>
-                                    <div class="text-muted small text-uppercase fw-bold mb-1">Em Uso</div>
-                                    <div class="display-6 fw-bold text-success" x-text="kpis.em_uso">0</div>
+                    <div class="card kpi-card h-100">
+                        <div class="card-body d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="kpi-label">Usuários Ativos</div>
+                                <div class="kpi-value text-success" x-text="kpis.total_usuarios_ativos">0</div>
+                                <div class="kpi-trend trend-neutral">
+                                    <i class="fas fa-user-group"></i>
+                                    <span x-text="kpis.total_usuarios_inativos + ' inativos'"></span>
                                 </div>
-                                <div class="bg-success bg-opacity-10 rounded-circle p-3">
-                                    <i class="fas fa-user-check fa-2x text-success"></i>
-                                </div>
+                            </div>
+                            <div class="kpi-icon bg-success bg-opacity-10">
+                                <i class="fas fa-users text-success"></i>
                             </div>
                         </div>
                     </div>
                 </div>
-
-                <!-- Em Estoque -->
                 <div class="col-12 col-sm-6 col-lg-3">
-                    <div class="card border-0 shadow-sm h-100">
-                        <div class="card-body">
-                            <div class="d-flex justify-content-between align-items-start">
-                                <div>
-                                    <div class="text-muted small text-uppercase fw-bold mb-1">Em Estoque</div>
-                                    <div class="display-6 fw-bold text-info" x-text="kpis.em_estoque">0</div>
+                    <div class="card kpi-card h-100">
+                        <div class="card-body d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="kpi-label">Locais Ativos</div>
+                                <div class="kpi-value text-info" x-text="kpis.total_locais">0</div>
+                                <div class="kpi-trend trend-neutral">
+                                    <i class="fas fa-map-marker-alt"></i>
+                                    <span x-text="kpis.total_setores + ' setores'"></span>
                                 </div>
-                                <div class="bg-info bg-opacity-10 rounded-circle p-3">
-                                    <i class="fas fa-warehouse fa-2x text-info"></i>
-                                </div>
+                            </div>
+                            <div class="kpi-icon bg-info bg-opacity-10">
+                                <i class="fas fa-map-marker-alt text-info"></i>
                             </div>
                         </div>
                     </div>
                 </div>
-
-                <!-- Com Defeito -->
                 <div class="col-12 col-sm-6 col-lg-3">
-                    <div class="card border-0 shadow-sm h-100">
-                        <div class="card-body">
-                            <div class="d-flex justify-content-between align-items-start">
-                                <div>
-                                    <div class="text-muted small text-uppercase fw-bold mb-1">Com Defeito</div>
-                                    <div class="display-6 fw-bold text-danger" x-text="kpis.com_defeito">0</div>
-                                </div>
-                                <div class="bg-danger bg-opacity-10 rounded-circle p-3">
-                                    <i class="fas fa-exclamation-triangle fa-2x text-danger"></i>
+                    <div class="card kpi-card h-100">
+                        <div class="card-body d-flex justify-content-between align-items-start">
+                            <div>
+                                <div class="kpi-label">Com Defeito</div>
+                                <div class="kpi-value text-danger" x-text="kpis.com_defeito">0</div>
+                                <div class="kpi-trend" :class="kpis.com_defeito > 0 ? 'trend-down' : 'trend-up'">
+                                    <i class="fas" :class="kpis.com_defeito > 0 ? 'fa-exclamation-triangle' : 'fa-check'"></i>
+                                    <span x-text="kpis.com_defeito > 0 ? 'Requer atenção' : 'Tudo OK'"></span>
                                 </div>
                             </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ==================== KPIs SECUNDÁRIOS ==================== -->
-            <div class="row g-3 mb-4">
-                <div class="col-6 col-md-3">
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-body text-center">
-                            <i class="fas fa-users fa-2x text-primary mb-2"></i>
-                            <div class="fs-4 fw-bold" x-text="kpis.total_usuarios_ativos">0</div>
-                            <div class="text-muted small">Usuários Ativos</div>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-body text-center">
-                            <i class="fas fa-building fa-2x text-success mb-2"></i>
-                            <div class="fs-4 fw-bold" x-text="kpis.total_empresas">0</div>
-                            <div class="text-muted small">Empresas</div>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-body text-center">
-                            <i class="fas fa-map-marker-alt fa-2x text-warning mb-2"></i>
-                            <div class="fs-4 fw-bold" x-text="kpis.total_locais">0</div>
-                            <div class="text-muted small">Locais Ativos</div>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-body text-center">
-                            <i class="fas fa-sitemap fa-2x text-info mb-2"></i>
-                            <div class="fs-4 fw-bold" x-text="kpis.total_setores">0</div>
-                            <div class="text-muted small">Setores Ativos</div>
+                            <div class="kpi-icon bg-danger bg-opacity-10">
+                                <i class="fas fa-exclamation-triangle text-danger"></i>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -136,173 +496,363 @@
 
             <!-- ==================== ALERTAS ==================== -->
             <div class="row g-3 mb-4" x-show="alertas.ativos_com_defeito.length > 0 || alertas.ativos_sem_usuario.length > 0">
-                <div class="col-12">
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-header bg-white border-0 pt-3">
-                            <h5 class="mb-0"><i class="fas fa-bell text-warning me-2"></i>Atenção Necessária</h5>
-                        </div>
-                        <div class="card-body">
-                            <div class="row g-3">
-                                <!-- Ativos com Defeito -->
-                                <div class="col-md-6" x-show="alertas.ativos_com_defeito.length > 0">
-                                    <div class="alert alert-danger mb-0">
-                                        <div class="d-flex justify-content-between align-items-center">
-                                            <div>
-                                                <strong><i class="fas fa-tools me-2"></i>Ativos com Defeito</strong>
-                                                <div class="small mt-1">
-                                                    <span x-text="alertas.ativos_com_defeito.length"></span> ativo(s) requer(em) manutenção
-                                                </div>
-                                            </div>
-                                            <a href="/ativos" class="btn btn-sm btn-outline-danger">Ver</a>
-                                        </div>
-                                    </div>
-                                </div>
-                                
-                                <!-- Ativos sem usuário -->
-                                <div class="col-md-6" x-show="alertas.ativos_sem_usuario.length > 0">
-                                    <div class="alert alert-warning mb-0">
-                                        <div class="d-flex justify-content-between align-items-center">
-                                            <div>
-                                                <strong><i class="fas fa-user-slash me-2"></i>Inconsistências</strong>
-                                                <div class="small mt-1">
-                                                    <span x-text="alertas.ativos_sem_usuario.length"></span> ativo(s) "Em uso" sem usuário vinculado
-                                                </div>
-                                            </div>
-                                            <a href="/ativos" class="btn btn-sm btn-outline-warning">Ver</a>
-                                        </div>
-                                    </div>
-                                </div>
+                <div class="col-md-6" x-show="alertas.ativos_com_defeito.length > 0">
+                    <div class="alert dashboard-alert dashboard-alert--danger mb-0">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong><i class="fas fa-tools me-2"></i>Ativos com Defeito</strong>
+                                <div class="small mt-1" x-text="alertas.ativos_com_defeito.length + ' ativo(s) para manutenção'"></div>
                             </div>
+                            <a href="/ativos?status=Com Defeito" class="btn btn-sm btn-outline-danger">Ver</a>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6" x-show="alertas.ativos_sem_usuario.length > 0">
+                    <div class="alert dashboard-alert dashboard-alert--warning mb-0">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong><i class="fas fa-user-slash me-2"></i>Inconsistências</strong>
+                                <div class="small mt-1" x-text="alertas.ativos_sem_usuario.length + ' ativo(s) Em uso sem usuário'"></div>
+                            </div>
+                            <a href="/ativos" class="btn btn-sm btn-outline-warning">Ver</a>
                         </div>
                     </div>
                 </div>
             </div>
 
             <!-- ==================== GRÁFICOS ==================== -->
-            <!-- ==================== GRÁFICOS ==================== -->
-<div class="row g-3 mb-4">
-    <!-- Gráfico de Status (Donut) -->
-    <div class="col-12 col-lg-4">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-header bg-white border-0 pt-3">
-                <h6 class="mb-0"><i class="fas fa-chart-pie text-primary me-2"></i>Distribuição por Status</h6>
-            </div>
-            <div class="card-body">
-                <!-- ✅ Container com altura fixa -->
-                <div style="position: relative; height: 280px;">
-                    <canvas id="chartStatus"></canvas>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Gráfico por Tipo (Barras) -->
-    <div class="col-12 col-lg-4">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-header bg-white border-0 pt-3">
-                <h6 class="mb-0"><i class="fas fa-chart-bar text-success me-2"></i>Ativos por Tipo</h6>
-            </div>
-            <div class="card-body">
-                <!-- ✅ Container com altura fixa -->
-                <div style="position: relative; height: 280px;">
-                    <canvas id="chartTipo"></canvas>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Gráfico por Proprietário (Barras Horizontais) -->
-    <div class="col-12 col-lg-4">
-        <div class="card border-0 shadow-sm h-100">
-            <div class="card-header bg-white border-0 pt-3">
-                <h6 class="mb-0"><i class="fas fa-building text-info me-2"></i>Proprietários</h6>
-            </div>
-            <div class="card-body">
-                <!-- ✅ Container com altura fixa -->
-                <div style="position: relative; height: 280px;">
-                    <canvas id="chartProprietario"></canvas>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-            <!-- ==================== AÇÕES RÁPIDAS + ATIVIDADE RECENTE ==================== -->
-            <div class="row g-3">
-                <!-- Ações Rápidas -->
+            <div class="row g-3 mb-4">
                 <div class="col-12 col-lg-4">
-                    <div class="card border-0 shadow-sm h-100">
-                        <div class="card-header bg-white border-0 pt-3">
-                            <h6 class="mb-0"><i class="fas fa-bolt text-warning me-2"></i>Ações Rápidas</h6>
+                    <div class="card chart-card h-100">
+                        <div class="card-header">
+                            <h6><i class="fas fa-chart-pie text-primary me-2"></i>Distribuição por Status</h6>
                         </div>
                         <div class="card-body">
-                            <div class="d-grid gap-2">
-                                <a href="/ativos/cadastrar" class="btn btn-primary">
-                                    <i class="fas fa-plus-circle me-2"></i>Cadastrar Novo Ativo
-                                </a>
-                                <a href="/ativos" class="btn btn-outline-primary">
-                                    <i class="fas fa-list me-2"></i>Gerenciar Ativos
-                                </a>
-                                <a href="/configuracoes" class="btn btn-outline-secondary">
-                                    <i class="fas fa-cog me-2"></i>Configurações
-                                </a>
-                                <a href="/api/ativos/relatorio-pdf" class="btn btn-outline-danger">
-                                    <i class="fas fa-file-pdf me-2"></i>Gerar Relatório PDF
-                                </a>
-                                <a href="/api/ativos/exportar" class="btn btn-outline-success">
-                                    <i class="fas fa-file-csv me-2"></i>Exportar CSV
-                                </a>
+                            <div style="position: relative; height: 240px;">
+                                <canvas id="chartStatus"></canvas>
                             </div>
                         </div>
                     </div>
                 </div>
+                <div class="col-12 col-lg-4">
+                    <div class="card chart-card h-100">
+                        <div class="card-header">
+                            <h6><i class="fas fa-chart-bar text-success me-2"></i>Ativos por Categoria</h6>
+                        </div>
+                        <div class="card-body">
+                            <div style="position: relative; height: 240px;">
+                                <canvas id="chartTipo"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 col-lg-4">
+                    <div class="card chart-card h-100">
+                        <div class="card-header">
+                            <h6><i class="fas fa-map-marker-alt text-info me-2"></i>Ativos por Local</h6>
+                        </div>
+                        <div class="card-body">
+                            <div class="row g-2 mb-2">
+                                <div class="col-6">
+                                    <select class="form-select form-select-sm" x-model="filtroAmbiente" @change="atualizarGraficoLocais()">
+                                        <option value="">Todos Ambientes</option>
+                                        <template x-for="amb in filtrosLocais.ambientes" :key="amb">
+                                            <option :value="amb" x-text="amb"></option>
+                                        </template>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <select class="form-select form-select-sm" x-model="filtroSetor" @change="atualizarGraficoLocais()">
+                                        <option value="">Todos Setores</option>
+                                        <template x-for="set in filtrosLocais.setores" :key="set">
+                                            <option :value="set" x-text="set"></option>
+                                        </template>
+                                    </select>
+                                </div>
+                            </div>
+                            <div style="position: relative; height: 200px;">
+                                <canvas id="chartLocal"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
-                <!-- Atividade Recente -->
-                <div class="col-12 col-lg-8">
-                    <div class="card border-0 shadow-sm h-100">
-                        <div class="card-header bg-white border-0 pt-3 d-flex justify-content-between align-items-center">
-                            <h6 class="mb-0"><i class="fas fa-clock text-secondary me-2"></i>Atividade Recente</h6>
-                            <a href="/ativos" class="btn btn-sm btn-outline-primary">Ver todos</a>
+            <!-- ==================== ANALYTICS: BARRAS DUPLAS ==================== -->
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="card chart-card">
+                        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <h6 class="mb-0"><i class="fas fa-chart-column text-success me-2"></i>Analytics: Em Uso vs Disponível</h6>
+                            <div class="analytics-legend">
+                                <span class="analytics-legend-item">
+                                    <span class="legend-box legend-box--solid"></span> Em Uso
+                                </span>
+                                <span class="analytics-legend-item">
+                                    <span class="legend-box legend-box--hatched"></span> Disponível
+                                </span>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div style="position: relative; height: 280px;">
+                                <canvas id="chartAnalytics"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== TABELA: SETORES E LOCAIS ==================== -->
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="card locais-table-card">
+                        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <h6 class="mb-0"><i class="fas fa-sitemap text-info me-2"></i>Setores e Locais</h6>
+                            <div class="d-flex gap-2 align-items-center">
+                                <span class="badge bg-info" x-text="locaisDetalhes.length + ' local(is)'"></span>
+                                <select class="form-select form-select-sm" style="width: auto;" x-model="filtroTabelaSetor" @change="filtrarLocais()">
+                                    <option value="">Todos os Setores</option>
+                                    <template x-for="set in filtrosLocais.setores" :key="set">
+                                        <option :value="set" x-text="set"></option>
+                                    </template>
+                                </select>
+                            </div>
                         </div>
                         <div class="card-body p-0">
                             <div class="table-responsive">
                                 <table class="table table-hover mb-0">
                                     <thead class="table-light">
                                         <tr>
-                                            <th class="ps-3">Código</th>
-                                            <th>Descrição</th>
-                                            <th>Status</th>
-                                            <th>Proprietário</th>
+                                            <th class="ps-3">Local</th>
+                                            <th>Setor</th>
+                                            <th>Ambiente</th>
+                                            <th>Prédio</th>
+                                            <th>Ativos</th>
+                                            <th style="min-width: 160px;">Distribuição</th>
+                                            <th>Usuários</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        <template x-if="recentes.length === 0">
+                                        <template x-if="locaisFiltrados.length === 0">
                                             <tr>
-                                                <td colspan="4" class="text-center py-4 text-muted">
-                                                    Nenhum ativo cadastrado ainda
-                                                </td>
+                                                <td colspan="7" class="text-center py-4 text-muted">Nenhum local encontrado</td>
                                             </tr>
                                         </template>
-                                        <template x-for="ativo in recentes" :key="ativo.id">
+                                        <template x-for="(local, index) in locaisFiltrados" :key="local.id">
                                             <tr>
-                                                <td class="ps-3 fw-bold" x-text="ativo.codigo_ativo"></td>
-                                                <td x-text="ativo.descricao || '-'"></td>
-                                                <td>
-                                                    <span class="badge"
-                                                          :class="{
-                                                            'bg-success': ativo.status === 'Em uso',
-                                                            'bg-secondary': ativo.status === 'Devolvido',
-                                                            'bg-danger': ativo.status === 'Com Defeito',
-                                                            'bg-warning text-dark': ativo.status === 'Em Estoque',
-                                                            'bg-info': ativo.status === 'Transferido'
-                                                          }"
-                                                          x-text="ativo.status"></span>
+                                                <td class="ps-3">
+                                                    <div class="local-cell">
+                                                        <div class="local-avatar" :class="'local-avatar--' + ((index % 5) + 1)">
+                                                            <i class="fas fa-map-marker-alt"></i>
+                                                        </div>
+                                                        <div>
+                                                            <strong x-text="local.local_nome"></strong>
+                                                            <small x-text="local.local_codigo || 'S/ código'"></small>
+                                                        </div>
+                                                    </div>
                                                 </td>
-                                                <td x-text="ativo.proprietario_nome || '-'"></td>
+                                                <td><span class="badge bg-info bg-opacity-10 text-info" x-text="local.setor_nome || '-'"></span></td>
+                                                <td>
+                                                    <span class="badge" 
+                                                          :class="{
+                                                            'bg-warning text-dark': local.ambiente === 'canteiro',
+                                                            'bg-primary': local.ambiente === 'sede',
+                                                            'bg-secondary': local.ambiente === 'obra'
+                                                          }"
+                                                          x-text="local.ambiente || '-'"></span>
+                                                </td>
+                                                <td class="small" x-text="local.predio || '-'"></td>
+                                                <td>
+                                                    <strong x-text="local.total_ativos"></strong>
+                                                    <small class="text-muted d-block" x-text="local.ativos_em_uso + ' em uso'"></small>
+                                                </td>
+                                                <td>
+                                                    <div class="distribuicao-progress">
+                                                        <div class="distribuicao-bar">
+                                                            <div class="distribuicao-fill"
+                                                                 :class="{
+                                                                    'distribuicao-fill--high': local.percentual >= 20,
+                                                                    'distribuicao-fill--medium': local.percentual >= 10 && local.percentual < 20,
+                                                                    'distribuicao-fill--low': local.percentual < 10
+                                                                 }"
+                                                                 :style="'width:' + local.percentual + '%'"></div>
+                                                        </div>
+                                                        <span class="distribuicao-label" x-text="local.percentual + '%'"></span>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <span class="badge bg-secondary" x-text="local.total_usuarios + ' user(s)'"></span>
+                                                </td>
                                             </tr>
                                         </template>
                                     </tbody>
                                 </table>
+                            </div>
+                        </div>
+                        <!-- Rodapé com total -->
+                        <div class="card-footer bg-light text-muted small d-flex justify-content-between align-items-center">
+                            <span>
+                                Total de ativos distribuídos: <strong x-text="totalGeralAtivos"></strong>
+                            </span>
+                            <span class="fst-italic">Percentuais relativos ao total geral</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== DRILL-DOWN: ATIVOS POR USUÁRIO ==================== -->
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0"><i class="fas fa-users text-primary me-2"></i>Ativos por Usuário (expansível)</h6>
+                            <span class="badge bg-primary" x-text="locaisDetalhes.length + ' local(is)'"></span>
+                        </div>
+                        <div class="card-body">
+                            <div class="accordion drilldown-accordion" id="accordionLocais">
+                                <template x-for="(local, index) in locaisFiltrados" :key="local.id">
+                                    <div class="accordion-item">
+                                        <h2 class="accordion-header">
+                                            <button class="accordion-button collapsed" type="button"
+                                                    data-bs-toggle="collapse"
+                                                    :data-bs-target="'#collapseLocal' + index"
+                                                    @click="onAccordionOpen(local.id)">
+                                                <div class="d-flex justify-content-between align-items-center w-100 me-3">
+                                                    <div>
+                                                        <i class="fas fa-map-marker-alt text-info me-2"></i>
+                                                        <span x-text="local.local_nome"></span>
+                                                        <small class="text-muted ms-2" x-show="local.ambiente">
+                                                            (<span x-text="local.ambiente"></span>)
+                                                        </small>
+                                                    </div>
+                                                    <div class="d-flex gap-2">
+                                                        <span class="badge bg-primary" x-text="local.total_ativos + ' ativos'"></span>
+                                                    </div>
+                                                </div>
+                                            </button>
+                                        </h2>
+                                        <div :id="'collapseLocal' + index" class="accordion-collapse collapse" data-bs-parent="#accordionLocais">
+                                            <div class="accordion-body">
+                                                <div class="local-info-bar">
+                                                    <div class="row g-2">
+                                                        <div class="col-md-3"><strong>Código:</strong> <span x-text="local.local_codigo || '-'"></span></div>
+                                                        <div class="col-md-3"><strong>Ambiente:</strong> <span x-text="local.ambiente || '-'"></span></div>
+                                                        <div class="col-md-3"><strong>Prédio:</strong> <span x-text="local.predio || '-'"></span></div>
+                                                        <div class="col-md-3"><strong>Setor:</strong> <span x-text="local.setor_nome || '-'"></span></div>
+                                                    </div>
+                                                </div>
+                                                <div class="p-3" x-show="carregandoDetalhesLocal === local.id">
+                                                    <div class="spinner-border spinner-border-sm text-primary me-2"></div>
+                                                    <span class="small text-muted">Carregando usuários...</span>
+                                                </div>
+                                                <div x-show="carregandoDetalhesLocal !== local.id && local.usuarios">
+                                                    <template x-if="local.usuarios && local.usuarios.length === 0">
+                                                        <div class="text-muted small p-3">Nenhum usuário com ativos neste local</div>
+                                                    </template>
+                                                    <template x-for="(user, uIndex) in (local.usuarios || [])" :key="user.usuario_id">
+                                                        <div>
+                                                            <div class="usuario-header">
+                                                                <div class="usuario-info">
+                                                                    <div class="usuario-avatar" :class="'local-avatar--' + ((uIndex % 5) + 1)">
+                                                                        <span x-text="user.nome_completo.charAt(0)"></span>
+                                                                    </div>
+                                                                    <div>
+                                                                        <span class="usuario-nome" x-text="user.nome_completo"></span>
+                                                                        <span class="usuario-cargo" x-show="user.cargo_nome" x-text="'(' + user.cargo_nome + ')'"></span>
+                                                                    </div>
+                                                                </div>
+                                                                <span class="badge bg-success" x-text="user.total_ativos + ' ativo(s)'"></span>
+                                                            </div>
+                                                            <div class="table-responsive">
+                                                                <table class="table table-sm table-hover mb-0">
+                                                                    <thead class="table-light">
+                                                                        <tr>
+                                                                            <th>Código</th>
+                                                                            <th>Descrição</th>
+                                                                            <th>Categoria</th>
+                                                                            <th>Status</th>
+                                                                            <th>Proprietário</th>
+                                                                        </tr>
+                                                                    </thead>
+                                                                    <tbody>
+                                                                        <template x-for="ativo in user.ativos" :key="ativo.id">
+                                                                            <tr>
+                                                                                <td class="fw-bold" x-text="ativo.codigo_ativo"></td>
+                                                                                <td>
+                                                                                    <div x-text="ativo.descricao || '-'"></div>
+                                                                                    <small class="text-muted" x-show="ativo.patrimonio" x-text="'Pat: ' + ativo.patrimonio"></small>
+                                                                                </td>
+                                                                                <td><span class="badge bg-info bg-opacity-10 text-info" x-text="ativo.categoria"></span></td>
+                                                                                <td>
+                                                                                    <span class="badge"
+                                                                                          :class="{
+                                                                                            'bg-success': ativo.status === 'Em uso',
+                                                                                            'bg-secondary': ativo.status === 'Devolvido',
+                                                                                            'bg-danger': ativo.status === 'Com Defeito',
+                                                                                            'bg-warning text-dark': ativo.status === 'Em Estoque'
+                                                                                          }"
+                                                                                          x-text="ativo.status"></span>
+                                                                                </td>
+                                                                                <td x-text="ativo.proprietario_nome || '-'"></td>
+                                                                            </tr>
+                                                                        </template>
+                                                                    </tbody>
+                                                                </table>
+                                                            </div>
+                                                        </div>
+                                                    </template>
+
+                                                    <!-- Ativos sem usuário -->
+                                                    <template x-if="local.ativos_sem_usuario && local.ativos_sem_usuario.length > 0">
+                                                        <div class="ativos-sem-usuario">
+                                                            <div class="section-title mb-2">
+                                                                <i class="fas fa-box"></i>
+                                                                Ativos sem usuário vinculado (estoque/devolvidos)
+                                                                <span class="badge bg-warning text-dark ms-2" x-text="local.ativos_sem_usuario.length + ' ativo(s)'"></span>
+                                                            </div>
+                                                            <div class="table-responsive">
+                                                                <table class="table table-sm table-hover mb-0">
+                                                                    <thead class="table-light">
+                                                                        <tr>
+                                                                            <th>Código</th>
+                                                                            <th>Descrição</th>
+                                                                            <th>Categoria</th>
+                                                                            <th>Status</th>
+                                                                            <th>Proprietário</th>
+                                                                        </tr>
+                                                                    </thead>
+                                                                    <tbody>
+                                                                        <template x-for="ativo in local.ativos_sem_usuario" :key="ativo.id">
+                                                                            <tr>
+                                                                                <td class="fw-bold" x-text="ativo.codigo_ativo"></td>
+                                                                                <td>
+                                                                                    <div x-text="ativo.descricao || '-'"></div>
+                                                                                    <small class="text-muted" x-show="ativo.patrimonio" x-text="'Pat: ' + ativo.patrimonio"></small>
+                                                                                </td>
+                                                                                <td><span class="badge bg-info bg-opacity-10 text-info" x-text="ativo.categoria"></span></td>
+                                                                                <td>
+                                                                                    <span class="badge"
+                                                                                          :class="{
+                                                                                            'bg-success': ativo.status === 'Em uso',
+                                                                                            'bg-secondary': ativo.status === 'Devolvido',
+                                                                                            'bg-danger': ativo.status === 'Com Defeito',
+                                                                                            'bg-warning text-dark': ativo.status === 'Em Estoque'
+                                                                                          }"
+                                                                                          x-text="ativo.status"></span>
+                                                                                </td>
+                                                                                <td x-text="ativo.proprietario_nome || '-'"></td>
+                                                                            </tr>
+                                                                        </template>
+                                                                    </tbody>
+                                                                </table>
+                                                            </div>
+                                                        </div>
+                                                    </template>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </template>
                             </div>
                         </div>
                     </div>
@@ -320,77 +870,113 @@ function dashboardApp() {
         carregando: true,
         erro: null,
         kpis: {
-            total_ativos: 0,
-            em_uso: 0,
-            devolvido: 0,
-            em_estoque: 0,
-            com_defeito: 0,
-            desmobilizado: 0,
-            total_usuarios_ativos: 0,
-            total_usuarios_inativos: 0,
-            total_empresas: 0,
-            total_locais: 0,
-            total_setores: 0
+            total_ativos: 0, em_uso: 0, devolvido: 0, em_estoque: 0,
+            com_defeito: 0, desmobilizado: 0,
+            total_usuarios_ativos: 0, total_usuarios_inativos: 0,
+            total_empresas: 0, total_locais: 0, total_setores: 0
         },
-        graficos: {
-            por_status: [],
-            por_tipo: [],
-            por_categoria: [],
-            por_proprietario: [],
-            por_local: []
-        },
-        alertas: {
-            ativos_com_defeito: [],
-            ativos_sem_usuario: []
-        },
-        recentes: [],
-        
-        // Instâncias dos gráficos
+        graficos: { por_status: [], por_tipo: [], por_local: [], por_categoria: [] },
+        alertas: { ativos_com_defeito: [], ativos_sem_usuario: [] },
+
+        filtrosLocais: { ambientes: [], setores: [] },
+        filtroAmbiente: '',
+        filtroSetor: '',
+        filtroTabelaSetor: '',
+        buscaGeral: '',
+
+        locaisDetalhes: [],
+        locaisFiltrados: [],
+        totalGeralAtivos: 0,
+        carregandoDetalhesLocal: null,
+
         chartStatus: null,
         chartTipo: null,
-        chartProprietario: null,
+        chartLocal: null,
+        chartAnalytics: null,
 
         async carregarDados() {
             try {
-                const response = await fetch('/api/dashboard');
-                const data = await response.json();
+                const [respDash, respSL] = await Promise.all([
+                    fetch('/api/dashboard'),
+                    fetch('/api/dashboard/setores-locais')
+                ]);
                 
-                if (data.sucesso) {
-                    this.kpis = data.dados.kpis;
-                    this.graficos = data.dados.graficos;
-                    this.alertas = data.dados.alertas;
-                    this.recentes = data.dados.recentes;
-                    
-                    // Renderiza os gráficos após o DOM estar pronto
-                    this.$nextTick(() => {
-                        this.renderizarGraficos();
-                    });
+                const dataDash = await respDash.json();
+                const dataSL = await respSL.json();
+                
+                if (dataDash.sucesso) {
+                    this.kpis = dataDash.dados.kpis;
+                    this.graficos = dataDash.dados.graficos;
+                    this.alertas = dataDash.dados.alertas;
+                    if (dataDash.dados.filtros_locais) {
+                        this.filtrosLocais = dataDash.dados.filtros_locais;
+                    }
                 } else {
-                    this.erro = data.erro || 'Erro ao carregar dados';
+                    this.erro = dataDash.erro;
                 }
+                
+                if (dataSL.sucesso) {
+                    this.locaisDetalhes = dataSL.dados.locais;
+                    this.locaisFiltrados = this.locaisDetalhes;
+                    // ✅ Total geral para o rodapé da tabela
+                    this.totalGeralAtivos = dataSL.dados.total_geral_ativos || 
+                        this.locaisDetalhes.reduce((soma, l) => soma + l.total_ativos, 0);
+                }
+                
+                setTimeout(() => this.renderizarGraficos(), 300);
             } catch (error) {
-                console.error('Erro ao carregar dashboard:', error);
+                console.error('Erro:', error);
                 this.erro = 'Falha ao conectar com o servidor';
             } finally {
                 this.carregando = false;
             }
         },
 
+        filtrarLocais() {
+            const busca = this.buscaGeral.toLowerCase();
+            this.locaisFiltrados = this.locaisDetalhes.filter(l => {
+                const matchBusca = !busca ||
+                    (l.local_nome && l.local_nome.toLowerCase().includes(busca)) ||
+                    (l.local_codigo && l.local_codigo.toLowerCase().includes(busca)) ||
+                    (l.setor_nome && l.setor_nome.toLowerCase().includes(busca));
+                const matchSetor = !this.filtroTabelaSetor || l.setor_nome === this.filtroTabelaSetor;
+                return matchBusca && matchSetor;
+            });
+        },
+
+        // Cria padrão de hachura diagonal para o gráfico
+        criarHachura(corBase, corHachura) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 10;
+            canvas.height = 10;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = corBase;
+            ctx.fillRect(0, 0, 10, 10);
+            ctx.strokeStyle = corHachura;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-2, 12);
+            ctx.lineTo(12, -2);
+            ctx.stroke();
+            return ctx.createPattern(canvas, 'repeat');
+        },
+
         renderizarGraficos() {
+            if (typeof Chart === 'undefined') return;
             this.renderizarGraficoStatus();
             this.renderizarGraficoTipo();
-            this.renderizarGraficoProprietario();
+            this.renderizarGraficoLocal();
+            this.renderizarGraficoAnalytics();
         },
 
         renderizarGraficoStatus() {
             const ctx = document.getElementById('chartStatus');
             if (!ctx) return;
             
-            const dados = this.graficos.por_status;
+            const dados = this.graficos.por_status || [];
             const labels = dados.map(d => d.status);
             const valores = dados.map(d => d.total);
             
-            // Cores por status
             const cores = {
                 'Em uso': '#198754',
                 'Devolvido': '#6c757d',
@@ -402,6 +988,7 @@ function dashboardApp() {
             };
             const backgroundColors = labels.map(l => cores[l] || '#6c757d');
 
+            if (this.chartStatus) this.chartStatus.destroy();
             this.chartStatus = new Chart(ctx, {
                 type: 'doughnut',
                 data: {
@@ -416,10 +1003,11 @@ function dashboardApp() {
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
+                    cutout: '60%',
                     plugins: {
                         legend: {
                             position: 'bottom',
-                            labels: { padding: 15, font: { size: 11 } }
+                            labels: { padding: 12, font: { size: 11 } }
                         }
                     }
                 }
@@ -430,68 +1018,67 @@ function dashboardApp() {
             const ctx = document.getElementById('chartTipo');
             if (!ctx) return;
             
-            const dados = this.graficos.por_tipo;
-            const labels = dados.map(d => d.tipo_ativo || 'Não definido');
+            const dados = this.graficos.por_categoria || [];
+            const labels = dados.map(d => d.categoria || 'Outros');
             const valores = dados.map(d => d.total);
 
+            const paleta = ['#0d6efd', '#198754', '#ffc107', '#dc3545', '#6f42c1', '#fd7e14', '#20c997', '#6c757d'];
+            const cores = labels.map((_, i) => paleta[i % paleta.length]);
+
+            if (this.chartTipo) this.chartTipo.destroy();
             this.chartTipo = new Chart(ctx, {
                 type: 'bar',
                 data: {
                     labels: labels,
                     datasets: [{
-                        label: 'Quantidade',
+                        label: 'Ativos',
                         data: valores,
-                        backgroundColor: '#0d6efd',
-                        borderRadius: 4
+                        backgroundColor: cores,
+                        borderRadius: 4,
+                        borderSkipped: false
                     }]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    plugins: {
-                        legend: { display: false }
-                    },
+                    plugins: { legend: { display: false } },
                     scales: {
                         y: {
                             beginAtZero: true,
-                            ticks: { stepSize: 1 }
-                        }
+                            ticks: { stepSize: 1, precision: 0 },
+                            grid: { color: 'rgba(0,0,0,0.05)' }
+                        },
+                        x: { grid: { display: false } }
                     }
                 }
             });
         },
 
-        renderizarGraficoProprietario() {
-            const ctx = document.getElementById('chartProprietario');
+        renderizarGraficoLocal() {
+            const ctx = document.getElementById('chartLocal');
             if (!ctx) return;
             
-            const dados = this.graficos.por_proprietario;
-            const labels = dados.map(d => d.proprietario_nome || 'Não definido');
-            const valores = dados.map(d => d.total);
+            const dados = this.graficos.por_local || [];
+            const topLocais = dados.slice(0, 8);
+            const labels = topLocais.map(d => {
+                const nome = d.local_nome || 'Não definido';
+                return nome.length > 18 ? nome.substring(0, 15) + '...' : nome;
+            });
+            const valores = topLocais.map(d => d.total);
+            const idsLocais = topLocais.map(d => d.local_id);
 
-                const paletaCores = [
-        '#0d6efd', // Azul (Primary)
-        '#198754', // Verde (Success)
-        '#ffc107', // Amarelo (Warning)
-        '#dc3545', // Vermelho (Danger)
-        '#6f42c1', // Roxo
-        '#fd7e14', // Laranja
-        '#20c997', // Verde-água (Teal)
-        '#6c757d'  // Cinza (Secondary)
-    ];
-
-        const coresBarras = labels.map((_, index) => paletaCores[index % paletaCores.length]);
-
-
-            this.chartProprietario = new Chart(ctx, {
+            if (this.chartLocal) this.chartLocal.destroy();
+            this.chartLocal = new Chart(ctx, {
                 type: 'bar',
                 data: {
                     labels: labels,
                     datasets: [{
-                        label: 'Quantidade',
+                        label: 'Ativos',
                         data: valores,
-                        backgroundColor: coresBarras,
-                        borderRadius: 4
+                        backgroundColor: '#0dcaf0',
+                        borderRadius: 4,
+                        borderSkipped: false,
+                        barPercentage: 0.7
                     }]
                 },
                 options: {
@@ -499,16 +1086,168 @@ function dashboardApp() {
                     responsive: true,
                     maintainAspectRatio: false,
                     plugins: {
-                        legend: { display: false }
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(0,0,0,0.8)',
+                            padding: 10,
+                            callbacks: {
+                                label: (c) => ` ${c.raw} ativo(s)`,
+                                afterLabel: (c) => {
+                                    const local = topLocais[c.dataIndex];
+                                    let info = '';
+                                    if (local.ambiente) info += `Ambiente: ${local.ambiente}\n`;
+                                    if (local.setor) info += `Setor: ${local.setor}`;
+                                    return info;
+                                }
+                            }
+                        }
                     },
                     scales: {
                         x: {
                             beginAtZero: true,
-                            ticks: { stepSize: 1 }
+                            ticks: { stepSize: 1, precision: 0 },
+                            grid: { color: 'rgba(0,0,0,0.05)' }
+                        },
+                        y: {
+                            ticks: { font: { size: 10 } },
+                            grid: { display: false }
+                        }
+                    },
+                    onClick: (event, elements) => {
+                        if (elements.length > 0) {
+                            const localId = idsLocais[elements[0].index];
+                            if (localId) this.focarNoLocal(localId);
                         }
                     }
                 }
             });
+        },
+
+        renderizarGraficoAnalytics() {
+            const ctx = document.getElementById('chartAnalytics');
+            if (!ctx) return;
+            
+            const locais = (this.locaisDetalhes || []).slice(0, 12);
+            const labels = locais.map(l => {
+                const nome = l.local_nome || 'Não definido';
+                return nome.length > 20 ? nome.substring(0, 17) + '...' : nome;
+            });
+            const emUso = locais.map(l => l.ativos_em_uso || 0);
+            const disponiveis = locais.map(l => (l.ativos_disponiveis || 0) + (l.ativos_defeito || 0));
+            
+            const hachura = this.criarHachura('#dbeafe', '#2563eb');
+
+            if (this.chartAnalytics) this.chartAnalytics.destroy();
+            this.chartAnalytics = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Em Uso',
+                            data: emUso,
+                            backgroundColor: '#198754',
+                            borderRadius: 4
+                        },
+                        {
+                            label: 'Disponível',
+                            data: disponiveis,
+                            backgroundColor: hachura,
+                            borderColor: '#2563eb',
+                            borderWidth: 1,
+                            borderRadius: 4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'top', labels: { font: { size: 11 } } },
+                        tooltip: { backgroundColor: 'rgba(0,0,0,0.8)', padding: 10 }
+                    },
+                    scales: {
+                        x: {
+                            ticks: { font: { size: 10 }, maxRotation: 45, minRotation: 45 },
+                            grid: { display: false }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            ticks: { stepSize: 1, precision: 0 },
+                            grid: { color: 'rgba(0,0,0,0.05)' }
+                        }
+                    }
+                }
+            });
+        },
+
+        async atualizarGraficoLocais() {
+            try {
+                const params = new URLSearchParams();
+                if (this.filtroAmbiente) params.append('ambiente', this.filtroAmbiente);
+                if (this.filtroSetor) params.append('setor', this.filtroSetor);
+                
+                const response = await fetch(`/api/dashboard?${params.toString()}`);
+                const data = await response.json();
+                
+                if (data.sucesso) {
+                    this.graficos.por_local = data.dados.graficos.por_local;
+                    this.renderizarGraficoLocal();
+                }
+            } catch (error) {
+                console.error('Erro:', error);
+            }
+        },
+
+        // Carrega usuários quando o accordion é aberto
+        async onAccordionOpen(localId) {
+            const local = this.locaisDetalhes.find(l => l.id === localId);
+            if (local && !local.usuarios) {
+                await this.carregarDetalhesLocal(localId);
+            }
+        },
+
+        async focarNoLocal(localId) {
+            const local = this.locaisDetalhes.find(l => l.id === localId);
+            if (!local) return;
+            
+            const accordion = document.getElementById('accordionLocais');
+            if (accordion) accordion.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            
+            const index = this.locaisFiltrados.findIndex(l => l.id === localId);
+            if (index >= 0) {
+                const collapseEl = document.getElementById('collapseLocal' + index);
+                if (collapseEl) new bootstrap.Collapse(collapseEl, { show: true });
+            }
+            
+            if (!local.usuarios) {
+                await this.carregarDetalhesLocal(localId);
+            }
+        },
+
+        async carregarDetalhesLocal(localId) {
+            this.carregandoDetalhesLocal = localId;
+            try {
+                const response = await fetch(`/api/locais/${localId}/detalhes`);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    const local = this.locaisDetalhes.find(l => l.id === localId);
+                    if (local) {
+                        local.usuarios = data.usuarios || [];
+                        local.ativos_sem_usuario = (data.ativos || []).filter(a => !a.usuario_nome);
+                        const localFiltrado = this.locaisFiltrados.find(l => l.id === localId);
+                        if (localFiltrado) {
+                            localFiltrado.usuarios = local.usuarios;
+                            localFiltrado.ativos_sem_usuario = local.ativos_sem_usuario;
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error('Erro ao carregar detalhes:', error);
+            } finally {
+                this.carregandoDetalhesLocal = null;
+            }
         }
     }
 }

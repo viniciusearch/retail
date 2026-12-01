@@ -20,7 +20,14 @@
             <button class="btn btn-primary" @click="abrirModal()">
                 <i class="fas fa-plus-circle me-2"></i>Novo Ativo
             </button>
+                                          <button class="btn btn-danger flex-fill" @click="gerarPDF()" :disabled="ativosFiltrados.length === 0" title="Gerar PDF">
+                        <i class="fas fa-file-pdf"></i>
+                    </button>
         </div>
+        <div class="col-md-4 text-end">
+          
+        </div>
+
     </div>
 
     <!-- Filtros Avançados -->
@@ -30,6 +37,11 @@
                 <div class="col-md-3">
                     <input type="text" class="form-control" placeholder="Buscar por código, patrimônio ou descrição..."
                            x-model="filtroBusca" @input="filtrarAtivos()">
+                </div>
+                       <!-- ✅ Filtro de Usuário por texto (busca parcial) -->
+                <div class="col-md-2">
+                    <input type="text" class="form-control" placeholder="Buscar usuário..."
+                           x-model="filtroUsuario" @input="filtrarAtivos()">
                 </div>
                 <div class="col-md-2">
                     <select class="form-select" x-model="filtroTipo" @change="filtrarAtivos()">
@@ -52,7 +64,7 @@
                         <option value="Com Defeito">Com Defeito</option>
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <select class="form-select" x-model="filtroProprietario" @change="filtrarAtivos()">
                         <option value="">Todos os Proprietários</option>
                         <template x-for="emp in empresas" :key="emp.id">
@@ -60,13 +72,12 @@
                         </template>
                     </select>
                 </div>
-                <div class="col-md-2">
-                    <button class="btn btn-outline-secondary w-100 mb-2" @click="limparFiltros()">
-                        <i class="fas fa-xmark me-2"></i>Limpar
+         
+                <div class="col-md-1 d-flex flex-column gap-2">
+                    <button class="btn btn-outline-secondary flex-fill" @click="limparFiltros()" title="Limpar filtros">
+                        <i class="fas fa-xmark"></i>
                     </button>
-                    <button class="btn btn-danger w-100" @click="gerarPDF()" :disabled="ativosFiltrados.length === 0">
-                        <i class="fas fa-file-pdf me-2"></i>Gerar PDF
-                    </button>
+
                 </div>
             </div>
         </div>
@@ -313,6 +324,7 @@ function gerenciarAtivos() {
         filtroTipo: '',
         filtroStatus: '',
         filtroProprietario: '',
+        filtroUsuario: '',
 
         editandoId: null,
         salvando: false,
@@ -395,7 +407,7 @@ function gerenciarAtivos() {
             } catch (error) { console.error('Erro locais:', error); }
         },
 
-        // ✅ BUSCA ATUALIZADA: agora inclui o campo patrimônio
+        // ✅ Filtragem com busca por patrimônio e usuário (texto parcial)
         filtrarAtivos() {
             this.ativosFiltrados = this.ativos.filter(a => {
                 const busca = this.filtroBusca.toLowerCase();
@@ -406,7 +418,10 @@ function gerenciarAtivos() {
                 const matchTipo = !this.filtroTipo || a.tipo_ativo === this.filtroTipo;
                 const matchStatus = !this.filtroStatus || a.status === this.filtroStatus;
                 const matchProprietario = !this.filtroProprietario || a.proprietario_nome === this.filtroProprietario;
-                return matchBusca && matchTipo && matchStatus && matchProprietario;
+                // ✅ Busca parcial no nome do usuário (case-insensitive)
+                const matchUsuario = !this.filtroUsuario ||
+                    (a.usuario_nome && a.usuario_nome.toLowerCase().includes(this.filtroUsuario.toLowerCase()));
+                return matchBusca && matchTipo && matchStatus && matchProprietario && matchUsuario;
             });
         },
 
@@ -415,6 +430,7 @@ function gerenciarAtivos() {
             this.filtroTipo = '';
             this.filtroStatus = '';
             this.filtroProprietario = '';
+            this.filtroUsuario = '';
             this.filtrarAtivos();
         },
 
@@ -424,6 +440,7 @@ function gerenciarAtivos() {
             if (this.filtroTipo) params.append('tipo_ativo', this.filtroTipo);
             if (this.filtroStatus) params.append('status', this.filtroStatus);
             if (this.filtroProprietario) params.append('proprietario', this.filtroProprietario);
+            if (this.filtroUsuario) params.append('usuario', this.filtroUsuario);
             const queryString = params.toString();
             const url = `/api/ativos/relatorio-pdf${queryString ? '?' + queryString : ''}`;
             window.open(url, '_blank');

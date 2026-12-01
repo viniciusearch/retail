@@ -372,6 +372,93 @@ def excluir_setor(setor_id: int) -> bool:
         conn.commit()
         return cursor.rowcount > 0
 
+# ============================================================================
+# CRUD DE CARGOS
+# ============================================================================
+
+def buscar_cargos(filtros: Optional[Dict[str, Any]] = None) -> List[sqlite3.Row]:
+    """Lista cargos com filtros opcionais"""
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        query = "SELECT id, nome, descricao FROM cargos WHERE 1=1"
+        params = []
+        if filtros:
+            if filtros.get('nome'):
+                query += " AND nome LIKE ?"
+                params.append(f"%{filtros['nome']}%")
+            if filtros.get('descricao'):
+                query += " AND descricao LIKE ?"
+                params.append(f"%{filtros['descricao']}%")
+        query += " ORDER BY nome"
+        cursor.execute(query, params)
+        return cursor.fetchall()
+
+
+def obter_cargo(cargo_id: int) -> Optional[Dict[str, Any]]:
+    """Obtém um cargo específico pelo ID"""
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, nome, descricao FROM cargos WHERE id = ?", (cargo_id,))
+        resultado = cursor.fetchone()
+        return dict(resultado) if resultado else None
+
+
+def criar_cargo(dados: Dict[str, Any]) -> int:
+    """Cria um novo cargo"""
+    if not dados.get('nome'):
+        raise ValueError("Campo 'nome' é obrigatório")
+    
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            INSERT INTO cargos (nome, descricao)
+            VALUES (?, ?)
+        """, (
+            _sanitizar_valor(dados['nome']).strip(),
+            _sanitizar_valor(dados.get('descricao', '')).strip() or None
+        ))
+        conn.commit()
+        return cursor.lastrowid
+
+
+def atualizar_cargo(cargo_id: int, dados: Dict[str, Any]) -> bool:
+    """Atualiza um cargo existente"""
+    permitidos = {'nome', 'descricao'}
+    campos = {}
+    
+    for k, v in dados.items():
+        if k in permitidos:
+            campos[k] = _sanitizar_valor(v)
+    
+    if not campos:
+        return False
+    
+    if 'nome' in campos and campos['nome']:
+        campos['nome'] = campos['nome'].strip()
+    
+    set_clause = ", ".join([f"{k} = ?" for k in campos.keys()])
+    params = list(campos.values()) + [cargo_id]
+    
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(f"UPDATE cargos SET {set_clause} WHERE id = ?", params)
+        conn.commit()
+        return cursor.rowcount > 0
+
+
+def excluir_cargo(cargo_id: int) -> bool:
+    """Exclui um cargo (com validação de vínculos)"""
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        
+        # Verifica se há usuários vinculados
+        cursor.execute("SELECT COUNT(*) FROM usuarios WHERE cargo_id = ?", (cargo_id,))
+        if cursor.fetchone()[0] > 0:
+            raise ValueError("Não é possível excluir: existem usuários vinculados a este cargo")
+        
+        cursor.execute("DELETE FROM cargos WHERE id = ?", (cargo_id,))
+        conn.commit()
+        return cursor.rowcount > 0
 
 # ============================================================================
 # CRUD DE LOCAIS FÍSICOS
@@ -640,6 +727,108 @@ def excluir_ativo(ativo_id: int) -> bool:
         return cursor.rowcount > 0
 
 
+
+# ============================================================================
+# CRUD DE PROGRAMAS (CATÁLOGO DE SOFTWARES)
+# ============================================================================
+
+def buscar_programas(filtros: Optional[Dict[str, Any]] = None) -> List[sqlite3.Row]:
+    """Lista programas do catálogo (apenas ativos)"""
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        query = "SELECT * FROM programas WHERE ativo = 1"
+        params = []
+        if filtros:
+            if filtros.get('nome'):
+                query += " AND nome LIKE ?"
+                params.append(f"%{filtros['nome']}%")
+            if filtros.get('categoria'):
+                query += " AND categoria = ?"
+                params.append(filtros['categoria'])
+            if filtros.get('tipo'):
+                query += " AND tipo = ?"
+                params.append(filtros['tipo'])
+        query += " ORDER BY nome"
+        cursor.execute(query, params)
+        return cursor.fetchall()
+
+
+def obter_programa(programa_id: int) -> Optional[Dict[str, Any]]:
+    """Obtém um programa específico"""
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM programas WHERE id = ? AND ativo = 1", (programa_id,))
+        resultado = cursor.fetchone()
+        return dict(resultado) if resultado else None
+
+
+def criar_programa(dados: Dict[str, Any]) -> int:
+    """Cria um novo programa no catálogo"""
+    if not dados.get('nome'):
+        raise ValueError("Campo 'nome' é obrigatório")
+    
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            INSERT INTO programas (nome, categoria, fornecedor, tipo, custo_mensal, descricao)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (
+            _sanitizar_valor(dados['nome']).strip(),
+            _sanitizar_valor(dados.get('categoria')),
+            _sanitizar_valor(dados.get('fornecedor')),
+            _sanitizar_valor(dados.get('tipo', 'software')),
+            float(dados.get('custo_mensal', 0) or 0),
+            _sanitizar_valor(dados.get('descricao'))
+        ))
+        conn.commit()
+        return cursor.lastrowid
+
+
+def atualizar_programa(programa_id: int, dados: Dict[str, Any]) -> bool:
+    """Atualiza um programa existente"""
+    permitidos = {'nome', 'categoria', 'fornecedor', 'tipo', 'custo_mensal', 'descricao'}
+    campos = {}
+    
+    for k, v in dados.items():
+        if k in permitidos:
+            if k == 'custo_mensal':
+                try:
+                    campos[k] = float(v) if v else 0.0
+                except ValueError:
+                    campos[k] = 0.0
+            else:
+                campos[k] = _sanitizar_valor(v)
+    
+    if not campos:
+        return False
+    
+    if 'nome' in campos:
+        campos['nome'] = campos['nome'].strip()
+
+    set_clause = ", ".join([f"{k} = ?" for k in campos.keys()])
+    params = list(campos.values()) + [programa_id]
+    
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute(f"UPDATE programas SET {set_clause} WHERE id = ?", params)
+        conn.commit()
+        return cursor.rowcount > 0
+
+
+def excluir_programa(programa_id: int) -> bool:
+    """Remove um programa (soft delete - desativa)"""
+    with get_db_connection() as conn:
+        cursor = conn.cursor()
+        # Verifica se há vínculos antes de desativar (opcional, mas recomendado)
+        # cursor.execute("SELECT COUNT(*) FROM cargo_programas WHERE programa_id = ?", (programa_id,))
+        # if cursor.fetchone()[0] > 0:
+        #     raise ValueError("Não é possível excluir: existem cargos vinculados a este programa")
+        
+        cursor.execute("UPDATE programas SET ativo = 0 WHERE id = ?", (programa_id,))
+        conn.commit()
+        return cursor.rowcount > 0
+
+
 # ============================================================================
 # ATRIBUTOS DINÂMICOS
 # ============================================================================
@@ -774,17 +963,34 @@ def contar_ativos_por_proprietario() -> List[sqlite3.Row]:
         """).fetchall()
 
 
-def contar_ativos_por_local() -> List[sqlite3.Row]:
-    """Retorna contagem de ativos por local (top 10)"""
+def contar_ativos_por_local(filtros: Optional[Dict[str, Any]] = None) -> List[sqlite3.Row]:
+    """Retorna contagem de ativos por local (top 10) com suporte a filtros"""
     with get_db_connection() as conn:
-        return conn.execute("""
-            SELECT l.nome as local_nome, COUNT(a.id) as total
+        cursor = conn.cursor()
+        query = """
+            SELECT l.id as local_id, l.nome as local_nome, l.ambiente, l.setor,
+                   COUNT(a.id) as total
             FROM ativos a
             LEFT JOIN locais l ON a.local_atual_id = l.id
-            GROUP BY l.nome
+            WHERE l.nome IS NOT NULL
+        """
+        params = []
+        
+        if filtros:
+            if filtros.get('ambiente'):
+                query += " AND l.ambiente = ?"
+                params.append(filtros['ambiente'])
+            if filtros.get('setor'):
+                query += " AND l.setor = ?"
+                params.append(filtros['setor'])
+        
+        query += """
+            GROUP BY l.id, l.nome, l.ambiente, l.setor
             ORDER BY total DESC
             LIMIT 10
-        """).fetchall()
+        """
+        cursor.execute(query, params)
+        return cursor.fetchall()
 
 
 def buscar_ativos_recentes(limite: int = 5) -> List[sqlite3.Row]:

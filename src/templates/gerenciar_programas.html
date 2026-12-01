@@ -1,0 +1,374 @@
+{% extends "base.html" %}
+
+{% block title %}Gerenciar Programas{% endblock %}
+
+{% block page_title %}Gerenciar Programas{% endblock %}
+{% block page_subtitle %}Catálogo de Softwares e Acessos{% endblock %}
+{% block breadcrumb_active %}Programas{% endblock %}
+
+{% block content %}
+<div class="container-fluid" x-data="gerenciarProgramas()">
+    <!-- Header -->
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-8">
+            <h2 class="mb-0">
+                <i class="fas fa-compact-disc me-2 text-primary"></i>Gerenciar Programas
+            </h2>
+            <p class="text-muted mb-0">Cadastre softwares, licenças e acessos web do catálogo</p>
+        </div>
+        <div class="col-md-4 text-end">
+            <button class="btn btn-primary" @click="abrirModal()">
+                <i class="fas fa-plus-circle me-2"></i>Novo Programa
+            </button>
+        </div>
+    </div>
+
+    <!-- Filtros -->
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <input type="text" class="form-control" placeholder="Buscar por nome ou fornecedor..."
+                           x-model="filtroBusca" @input="filtrarProgramas()">
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select" x-model="filtroCategoria" @change="filtrarProgramas()">
+                        <option value="">Todas as Categorias</option>
+                        <option value="office">Office / Produtividade</option>
+                        <option value="cad">CAD / Engenharia</option>
+                        <option value="erp">ERP / Gestão</option>
+                        <option value="vpn">VPN / Segurança</option>
+                        <option value="design">Design / Mídia</option>
+                        <option value="acesso_remoto">Acesso Remoto</option>
+                        <option value="outro">Outro</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button class="btn btn-outline-secondary w-100" @click="limparFiltros()">
+                        <i class="fas fa-xmark me-2"></i>Limpar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabela -->
+    <div class="card">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th class="ps-4">Nome</th>
+                            <th>Categoria</th>
+                            <th>Fornecedor</th>
+                            <th>Tipo</th>
+                            <th>Custo Mensal</th>
+                            <th class="text-end pe-4">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-if="programasFiltrados.length === 0">
+                            <tr>
+                                <td colspan="6">
+                                    <div class="empty-state">
+                                        <i class="fas fa-inbox"></i>
+                                        <p>Nenhum programa encontrado</p>
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
+                        <template x-for="prog in programasFiltrados" :key="prog.id">
+                            <tr>
+                                <td class="ps-4">
+                                    <div class="fw-bold" x-text="prog.nome"></div>
+                                    <small class="text-muted" x-show="prog.descricao" x-text="prog.descricao"></small>
+                                </td>
+                                <td>
+                                    <span class="badge bg-info bg-opacity-10 text-info" x-text="formatarCategoria(prog.categoria)"></span>
+                                </td>
+                                <td x-text="prog.fornecedor || '-'"></td>
+                                <td>
+                                    <span class="badge bg-secondary" x-text="formatarTipo(prog.tipo)"></span>
+                                </td>
+                                <td x-text="formatarMoeda(prog.custo_mensal)"></td>
+                                <td class="col-actions">
+                                    <div class="action-buttons">
+                                        <button class="btn btn-outline-primary btn-action" @click="editarPrograma(prog)" title="Editar">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button class="btn btn-outline-danger btn-action" @click="confirmarExclusao(prog)" title="Excluir">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="card-footer bg-light text-muted small d-flex justify-content-between align-items-center">
+            <span>
+                Exibindo <strong x-text="programasFiltrados.length"></strong> de <strong x-text="programas.length"></strong> programas
+            </span>
+        </div>
+    </div>
+
+    <!-- Modal -->
+    <div class="modal fade" id="modalPrograma" tabindex="-1" x-ref="modalPrograma">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">
+                        <i class="fas fa-compact-disc me-2"></i>
+                        <span x-text="editandoId ? 'Editar Programa' : 'Novo Programa'"></span>
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" @click="fecharModal()"></button>
+                </div>
+                <div class="modal-body">
+                    <form @submit.prevent="salvarPrograma" novalidate>
+                        <div class="mb-3">
+                            <label class="form-label">Nome do Programa *</label>
+                            <input type="text" class="form-control" :class="{'is-invalid': erros.nome}"
+                                   x-model="form.nome" placeholder="Ex: Microsoft 365, AutoCAD 2024">
+                            <div class="invalid-feedback" x-show="erros.nome" x-text="erros.nome"></div>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Categoria</label>
+                                <select class="form-select" x-model="form.categoria">
+                                    <option value="">Selecione...</option>
+                                    <option value="office">Office / Produtividade</option>
+                                    <option value="cad">CAD / Engenharia</option>
+                                    <option value="erp">ERP / Gestão</option>
+                                    <option value="vpn">VPN / Segurança</option>
+                                    <option value="design">Design / Mídia</option>
+                                    <option value="acesso_remoto">Acesso Remoto</option>
+                                    <option value="outro">Outro</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Tipo</label>
+                                <select class="form-select" x-model="form.tipo">
+                                    <option value="software">Software Instalável</option>
+                                    <option value="licenca">Licença / Chave</option>
+                                    <option value="acesso_web">Acesso Web / SaaS</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Fornecedor</label>
+                            <input type="text" class="form-control" x-model="form.fornecedor" placeholder="Ex: Microsoft, Autodesk">
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Custo Mensal (R$)</label>
+                            <input type="number" step="0.01" class="form-control" x-model="form.custo_mensal" placeholder="0.00">
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Descrição (opcional)</label>
+                            <textarea class="form-control" x-model="form.descricao" rows="2"></textarea>
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2">
+                            <button type="button" class="btn btn-secondary" @click="fecharModal()">Cancelar</button>
+                            <button type="submit" class="btn btn-success" :disabled="salvando">
+                                <span x-show="salvando" class="spinner-border spinner-border-sm me-2"></span>
+                                <span x-text="editandoId ? 'Atualizar' : 'Cadastrar'"></span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function gerenciarProgramas() {
+    return {
+        programas: [],
+        programasFiltrados: [],
+        filtroBusca: '',
+        filtroCategoria: '',
+        editandoId: null,
+        salvando: false,
+        modalInstance: null,
+        erros: {},
+
+        form: {
+            nome: '', categoria: '', fornecedor: '', tipo: 'software', custo_mensal: '', descricao: ''
+        },
+
+        async init() {
+            await this.carregarProgramas();
+            this.programasFiltrados = this.programas;
+        },
+
+        async carregarProgramas() {
+            try {
+                const response = await fetch('/api/programas');
+                this.programas = await response.json();
+            } catch (error) {
+                console.error('Erro ao carregar programas:', error);
+                Swal.fire('Erro', 'Falha ao carregar programas', 'error');
+            }
+        },
+
+        filtrarProgramas() {
+            const busca = this.filtroBusca.toLowerCase();
+            this.programasFiltrados = this.programas.filter(p => {
+                const matchBusca = !busca || 
+                    (p.nome && p.nome.toLowerCase().includes(busca)) || 
+                    (p.fornecedor && p.fornecedor.toLowerCase().includes(busca));
+                const matchCategoria = !this.filtroCategoria || p.categoria === this.filtroCategoria;
+                return matchBusca && matchCategoria;
+            });
+        },
+
+        limparFiltros() {
+            this.filtroBusca = '';
+            this.filtroCategoria = '';
+            this.programasFiltrados = this.programas;
+        },
+
+        formatarCategoria(cat) {
+            const map = { 'office': 'Office', 'cad': 'CAD', 'erp': 'ERP', 'vpn': 'VPN', 'design': 'Design', 'acesso_remoto': 'Acesso Remoto', 'outro': 'Outro' };
+            return map[cat] || cat || '-';
+        },
+
+        formatarTipo(tipo) {
+            const map = { 'software': 'Software', 'licenca': 'Licença', 'acesso_web': 'Web' };
+            return map[tipo] || tipo || '-';
+        },
+
+        formatarMoeda(valor) {
+            if (!valor) return 'R$ 0,00';
+            return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor);
+        },
+
+        abrirModal() {
+            this.editandoId = null;
+            this.erros = {};
+            this.form = { nome: '', categoria: '', fornecedor: '', tipo: 'software', custo_mensal: '', descricao: '' };
+            this.showModal();
+        },
+
+        editarPrograma(prog) {
+            this.editandoId = prog.id;
+            this.erros = {};
+            this.form = {
+                nome: prog.nome || '',
+                categoria: prog.categoria || '',
+                fornecedor: prog.fornecedor || '',
+                tipo: prog.tipo || 'software',
+                custo_mensal: prog.custo_mensal || '',
+                descricao: prog.descricao || ''
+            };
+            this.showModal();
+        },
+
+        showModal() {
+            const modalEl = this.$refs.modalPrograma;
+            this.modalInstance = new bootstrap.Modal(modalEl);
+            this.modalInstance.show();
+        },
+
+        fecharModal() {
+            if (this.modalInstance) this.modalInstance.hide();
+            this.editandoId = null;
+            this.erros = {};
+        },
+
+        validarFormulario() {
+            this.erros = {};
+            let valido = true;
+            if (!this.form.nome || this.form.nome.trim() === '') {
+                this.erros.nome = 'Nome do programa é obrigatório';
+                valido = false;
+            }
+            return valido;
+        },
+
+        async salvarPrograma() {
+            if (!this.validarFormulario()) {
+                Swal.fire({ icon: 'warning', title: 'Verifique os campos', text: 'Existem campos obrigatórios não preenchidos', confirmButtonText: 'Entendi' });
+                return;
+            }
+
+            this.salvando = true;
+            try {
+                const payload = {
+                    nome: this.form.nome.trim(),
+                    categoria: this.form.categoria || null,
+                    fornecedor: this.form.fornecedor.trim() || null,
+                    tipo: this.form.tipo,
+                    custo_mensal: this.form.custo_mensal ? parseFloat(this.form.custo_mensal) : 0,
+                    descricao: this.form.descricao.trim() || null
+                };
+
+                const url = this.editandoId ? `/api/programas/${this.editandoId}` : '/api/programas';
+                const method = this.editandoId ? 'PUT' : 'POST';
+
+                const response = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    Toast.fire({ icon: 'success', title: data.mensagem });
+                    this.fecharModal();
+                    await this.carregarProgramas();
+                    this.filtrarProgramas();
+                } else {
+                    Swal.fire('Erro', data.erro || 'Falha ao salvar programa', 'error');
+                }
+            } catch (error) {
+                console.error('Erro:', error);
+                Swal.fire('Erro', 'Falha na comunicação com o servidor', 'error');
+            } finally {
+                this.salvando = false;
+            }
+        },
+
+        confirmarExclusao(prog) {
+            Swal.fire({
+                title: 'Confirmar Desativação',
+                html: `Deseja realmente desativar o programa <strong>"${prog.nome}"</strong>?<br>
+                       <small class="text-muted">Ele não aparecerá mais nas listas de seleção.</small>`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Sim, desativar',
+                cancelButtonText: 'Cancelar'
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    try {
+                        const response = await fetch(`/api/programas/${prog.id}`, { method: 'DELETE' });
+                        const data = await response.json();
+
+                        if (response.ok) {
+                            Toast.fire({ icon: 'success', title: data.mensagem });
+                            await this.carregarProgramas();
+                            this.filtrarProgramas();
+                        } else {
+                            Swal.fire('Erro', data.erro || 'Falha ao desativar', 'error');
+                        }
+                    } catch (error) {
+                        Swal.fire('Erro', 'Falha na comunicação com o servidor', 'error');
+                    }
+                }
+            });
+        }
+    }
+}
+</script>
+{% endblock %}

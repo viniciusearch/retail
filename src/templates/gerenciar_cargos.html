@@ -1,0 +1,304 @@
+{% extends "base.html" %}
+
+{% block title %}Gerenciar Cargos{% endblock %}
+
+{% block page_title %}Gerenciar Cargos{% endblock %}
+{% block page_subtitle %}Módulo de Cargos{% endblock %}
+{% block breadcrumb_active %}Cargos{% endblock %}
+
+{% block content %}
+<div class="container-fluid" x-data="gerenciarCargos()">
+    <!-- Header -->
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-8">
+            <h2 class="mb-0">
+                <i class="fas fa-user-tie me-2 text-primary"></i>Gerenciar Cargos
+            </h2>
+            <p class="text-muted mb-0">Cadastre e gerencie os cargos do sistema</p>
+        </div>
+        <div class="col-md-4 text-end">
+            <button class="btn btn-primary" @click="abrirModal()">
+                <i class="fas fa-plus-circle me-2"></i>Novo Cargo
+            </button>
+        </div>
+    </div>
+
+    <!-- Filtros Rápidos -->
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-8">
+                    <input type="text" class="form-control" placeholder="Buscar por nome ou descrição..."
+                           x-model="filtroBusca" @input="filtrarCargos()">
+                </div>
+                <div class="col-md-4">
+                    <button class="btn btn-outline-secondary w-100" @click="limparFiltros()">
+                        <i class="fas fa-xmark me-2"></i>Limpar Filtros
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabela de Cargos -->
+    <div class="card">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th class="ps-4">Nome</th>
+                            <th>Descrição</th>
+                            <th class="text-end pe-4">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-if="cargosFiltrados.length === 0">
+                            <tr>
+                                <td colspan="3">
+                                    <div class="empty-state">
+                                        <i class="fas fa-inbox"></i>
+                                        <p>Nenhum cargo encontrado</p>
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
+                        <template x-for="cargo in cargosFiltrados" :key="cargo.id">
+                            <tr>
+                                <td class="ps-4">
+                                    <div class="fw-bold" x-text="cargo.nome"></div>
+                                </td>
+                                <td x-text="cargo.descricao || '-'"></td>
+                                <td class="col-actions">
+                                    <div class="action-buttons">
+                                        <button class="btn btn-outline-primary btn-action" @click="editarCargo(cargo)" title="Editar">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button class="btn btn-outline-danger btn-action" @click="confirmarExclusao(cargo)" title="Excluir">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <!-- Contador de registros -->
+        <div class="card-footer bg-light text-muted small d-flex justify-content-between align-items-center">
+            <span>
+                Exibindo <strong x-text="cargosFiltrados.length"></strong> de <strong x-text="cargos.length"></strong> cargos
+            </span>
+            <span x-show="cargosFiltrados.length !== cargos.length" class="fst-italic">
+                (Filtros aplicados)
+            </span>
+        </div>
+    </div>
+
+    <!-- Modal de Cadastro/Edição -->
+    <div class="modal fade" id="modalCargo" tabindex="-1" x-ref="modalCargo">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">
+                        <i class="fas fa-user-tie me-2"></i>
+                        <span x-text="editandoId ? 'Editar Cargo' : 'Novo Cargo'"></span>
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" @click="fecharModal()"></button>
+                </div>
+                <div class="modal-body">
+                    <form @submit.prevent="salvarCargo" novalidate>
+                        <div class="mb-3">
+                            <label class="form-label">Nome do Cargo *</label>
+                            <input type="text" class="form-control" :class="{'is-invalid': erros.nome}"
+                                   x-model="form.nome" placeholder="Ex: Analista de TI, Engenheiro Civil">
+                            <div class="invalid-feedback" x-show="erros.nome" x-text="erros.nome"></div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Descrição (opcional)</label>
+                            <textarea class="form-control" x-model="form.descricao" rows="3"
+                                      placeholder="Descreva as responsabilidades e requisitos do cargo..."></textarea>
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2">
+                            <button type="button" class="btn btn-secondary" @click="fecharModal()">Cancelar</button>
+                            <button type="submit" class="btn btn-success" :disabled="salvando">
+                                <span x-show="salvando" class="spinner-border spinner-border-sm me-2"></span>
+                                <span x-text="editandoId ? 'Atualizar' : 'Cadastrar'"></span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function gerenciarCargos() {
+    return {
+        cargos: [],
+        cargosFiltrados: [],
+        filtroBusca: '',
+        editandoId: null,
+        salvando: false,
+        modalInstance: null,
+        erros: {},
+
+        form: {
+            nome: '',
+            descricao: ''
+        },
+
+        async init() {
+            await this.carregarCargos();
+            this.cargosFiltrados = this.cargos;
+        },
+
+        async carregarCargos() {
+            try {
+                const response = await fetch('/api/cargos');
+                this.cargos = await response.json();
+            } catch (error) {
+                console.error('Erro ao carregar cargos:', error);
+                Swal.fire('Erro', 'Falha ao carregar cargos', 'error');
+            }
+        },
+
+        filtrarCargos() {
+            const busca = this.filtroBusca.toLowerCase();
+            this.cargosFiltrados = this.cargos.filter(c => {
+                const matchNome = !busca || (c.nome && c.nome.toLowerCase().includes(busca));
+                const matchDescricao = !busca || (c.descricao && c.descricao.toLowerCase().includes(busca));
+                return matchNome || matchDescricao;
+            });
+        },
+
+        limparFiltros() {
+            this.filtroBusca = '';
+            this.cargosFiltrados = this.cargos;
+        },
+
+        abrirModal() {
+            this.editandoId = null;
+            this.erros = {};
+            this.form = { nome: '', descricao: '' };
+            this.showModal();
+        },
+
+        editarCargo(cargo) {
+            this.editandoId = cargo.id;
+            this.erros = {};
+            this.form = {
+                nome: cargo.nome || '',
+                descricao: cargo.descricao || ''
+            };
+            this.showModal();
+        },
+
+        showModal() {
+            const modalEl = this.$refs.modalCargo;
+            this.modalInstance = new bootstrap.Modal(modalEl);
+            this.modalInstance.show();
+        },
+
+        fecharModal() {
+            if (this.modalInstance) this.modalInstance.hide();
+            this.editandoId = null;
+            this.erros = {};
+        },
+
+        validarFormulario() {
+            this.erros = {};
+            let valido = true;
+
+            if (!this.form.nome || this.form.nome.trim() === '') {
+                this.erros.nome = 'Nome do cargo é obrigatório';
+                valido = false;
+            }
+
+            return valido;
+        },
+
+        async salvarCargo() {
+            if (!this.validarFormulario()) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Verifique os campos',
+                    text: 'Existem campos obrigatórios não preenchidos',
+                    confirmButtonText: 'Entendi'
+                });
+                return;
+            }
+
+            this.salvando = true;
+
+            try {
+                const payload = {
+                    nome: this.form.nome.trim(),
+                    descricao: this.form.descricao.trim() || null
+                };
+
+                const url = this.editandoId ? `/api/cargos/${this.editandoId}` : '/api/cargos';
+                const method = this.editandoId ? 'PUT' : 'POST';
+
+                const response = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    Toast.fire({ icon: 'success', title: data.mensagem });
+                    this.fecharModal();
+                    await this.carregarCargos();
+                    this.filtrarCargos();
+                } else {
+                    Swal.fire('Erro', data.erro || 'Falha ao salvar cargo', 'error');
+                }
+            } catch (error) {
+                console.error('Erro:', error);
+                Swal.fire('Erro', 'Falha na comunicação com o servidor', 'error');
+            } finally {
+                this.salvando = false;
+            }
+        },
+
+        confirmarExclusao(cargo) {
+            Swal.fire({
+                title: 'Confirmar Exclusão',
+                html: `Deseja realmente excluir o cargo <strong>"${cargo.nome}"</strong>?<br>
+                       <small class="text-muted">A exclusão falhará se houver usuários vinculados.</small>`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Sim, excluir',
+                cancelButtonText: 'Cancelar'
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    try {
+                        const response = await fetch(`/api/cargos/${cargo.id}`, { method: 'DELETE' });
+                        const data = await response.json();
+
+                        if (response.ok) {
+                            Toast.fire({ icon: 'success', title: data.mensagem });
+                            await this.carregarCargos();
+                            this.filtrarCargos();
+                        } else {
+                            Swal.fire('Erro', data.erro || 'Falha ao excluir', 'error');
+                        }
+                    } catch (error) {
+                        Swal.fire('Erro', 'Falha na comunicação com o servidor', 'error');
+                    }
+                }
+            });
+        }
+    }
+}
+</script>
+{% endblock %}
