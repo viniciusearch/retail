@@ -1,4 +1,4 @@
-# src/routes.py - VERSÃO FINAL CONSOLIDADA (v2.1)
+# src/routes.py - VERSÃO FINAL CONSOLIDADA (v2.3)
 import sqlite3
 import csv
 import io
@@ -9,41 +9,31 @@ from flask import Blueprint, jsonify, request, Response, send_file
 
 from models import (
     get_db_connection,
-    
     # Ativos
     buscar_ativos, criar_ativo, atualizar_ativo, excluir_ativo,
     obter_atributos_ativo, atualizar_atributos_ativo,
     contar_ativos, contar_ativos_por_status,
-    
     # Dashboard
     contar_ativos_por_tipo, contar_ativos_por_categoria,
     contar_ativos_por_proprietario, contar_ativos_por_local,
     buscar_ativos_recentes, buscar_ativos_com_defeito, buscar_ativos_sem_usuario,
     contar_usuarios_ativos, contar_usuarios_inativos,
     contar_empresas, contar_locais_ativos, contar_setores_ativos,
-    
     # Empresas
     buscar_empresas, obter_empresa, criar_empresa, atualizar_empresa, excluir_empresa,
-    
     # Setores
     buscar_setores, obter_setor, criar_setor, atualizar_setor, excluir_setor,
-    
     # Locais
     buscar_locais, obter_local, criar_local, atualizar_local, excluir_local,
-    
     # Usuários
     buscar_usuarios, obter_usuario, criar_usuario, atualizar_usuario, excluir_usuario,
-    
     # Cargos
     buscar_cargos, obter_cargo, criar_cargo, atualizar_cargo, excluir_cargo,
-    
     # Programas
     buscar_programas, obter_programa, criar_programa, atualizar_programa, excluir_programa,
-    
     # Contratos e Solicitações
     buscar_contratos_locacao, vincular_ativo_contrato, desvincular_ativo_contrato, obter_contratos_do_ativo,
     criar_solicitacao, buscar_solicitacoes,
-    
     # Autenticação
     verificar_credenciais
 )
@@ -478,78 +468,95 @@ def atualizar_matriculas_lote():
     """Atualiza matrículas de usuários em lote via CSV"""
     if 'file' not in request.files:
         return jsonify({"erro": "Nenhum arquivo enviado"}), 400
-    
     arquivo = request.files['file']
     if not arquivo.filename.endswith('.csv'):
         return jsonify({"erro": "Apenas arquivos CSV são permitidos"}), 400
-    
     try:
         stream = io.StringIO(arquivo.stream.read().decode("UTF-8-sig"))
         csv_input = csv.DictReader(stream, delimiter=';')
-        
         if 'email' not in csv_input.fieldnames or 'matricula' not in csv_input.fieldnames:
             return jsonify({"erro": "O CSV deve conter as colunas 'email' e 'matricula'"}), 400
-        
         resultados = {"sucesso": 0, "nao_encontrados": [], "erros": []}
-        
         with get_db_connection() as conn:
             cursor = conn.cursor()
-            
             for linha_num, linha in enumerate(csv_input, start=2):
                 try:
                     email = linha.get('email', '').strip().lower()
                     matricula = linha.get('matricula', '').strip()
-                    
                     if not email or not matricula:
                         resultados["erros"].append(f"Linha {linha_num}: Email ou Matrícula vazios")
                         continue
-                    
                     cursor.execute("SELECT id FROM usuarios WHERE email = ?", (email,))
                     usuario = cursor.fetchone()
-                    
                     if usuario:
-                        cursor.execute(
-                            "UPDATE usuarios SET matricula = ? WHERE id = ?",
-                            (matricula, usuario['id'])
-                        )
+                        cursor.execute("UPDATE usuarios SET matricula = ? WHERE id = ?", (matricula, usuario['id']))
                         resultados["sucesso"] += 1
                     else:
                         resultados["nao_encontrados"].append(f"Linha {linha_num}: Email '{email}' não cadastrado")
-                        
                 except Exception as e:
                     resultados["erros"].append(f"Linha {linha_num}: {str(e)}")
-            
             conn.commit()
-        
         return jsonify({
             "mensagem": f"Processamento concluído: {resultados['sucesso']} atualizados.",
             "resultados": resultados
         }), 200
-        
     except Exception as e:
         return jsonify({"erro": f"Erro ao processar o arquivo: {str(e)}"}), 500
 
 
 # ============================================================================
-# 6. CARGOS (CRUD COMPLETO)
+# 5B. USUÁRIOS SEM ATIVOS
+# ============================================================================
+
+@api_bp.route('/usuarios/sem-ativos', methods=['GET'])
+def usuarios_sem_ativos():
+    """Retorna lista de usuários ativos que não possuem nenhum ativo vinculado"""
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT u.id, u.nome_completo, u.email, u.matricula,
+                       c.nome as cargo_nome, s.nome as setor_nome, u.status
+                FROM usuarios u
+                LEFT JOIN cargos c ON u.cargo_id = c.id
+                LEFT JOIN setores s ON u.setor_id = s.id
+                WHERE u.id NOT IN (
+                    SELECT DISTINCT usuario_atual_id 
+                    FROM ativos 
+                    WHERE usuario_atual_id IS NOT NULL
+                )
+                AND u.status = 'Ativo'
+                ORDER BY u.nome_completo
+            """)
+            usuarios = [dict(row) for row in cursor.fetchall()]
+            return jsonify({
+                'sucesso': True,
+                'total': len(usuarios),
+                'usuarios': usuarios
+            })
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({"sucesso": False, "erro": f"Erro ao buscar usuários sem ativos: {str(e)}"}), 500
+
+
+# ============================================================================
+# 6. CARGOS
 # ============================================================================
 
 @api_bp.route('/cargos', methods=['GET'])
 def listar_cargos():
-    """Lista cargos (com suporte a dropdown e filtros)"""
     try:
         if request.args.get('dropdown') == 'true':
             with get_db_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute("SELECT id, nome FROM cargos ORDER BY nome")
                 return jsonify([dict(row) for row in cursor.fetchall()])
-        
         filtros = {}
         if request.args.get('nome'):
             filtros['nome'] = request.args.get('nome')
         if request.args.get('descricao'):
             filtros['descricao'] = request.args.get('descricao')
-        
         return jsonify([dict(row) for row in buscar_cargos(filtros)])
     except Exception as e:
         return jsonify({"erro": f"Erro ao buscar cargos: {str(e)}"}), 500
@@ -557,7 +564,6 @@ def listar_cargos():
 
 @api_bp.route('/cargos/<int:cargo_id>', methods=['GET'])
 def obter_cargo_api(cargo_id):
-    """Obtém um cargo específico"""
     try:
         resultado = obter_cargo(cargo_id)
         return jsonify(resultado) if resultado else (jsonify({"erro": "Cargo não encontrado"}), 404)
@@ -567,11 +573,9 @@ def obter_cargo_api(cargo_id):
 
 @api_bp.route('/cargos', methods=['POST'])
 def criar_cargo_api():
-    """Cria um novo cargo"""
     dados = request.get_json()
     if not dados or not dados.get('nome'):
         return jsonify({"erro": "Campo 'nome' é obrigatório"}), 400
-    
     try:
         cargo_id = criar_cargo(dados)
         return jsonify({
@@ -589,11 +593,9 @@ def criar_cargo_api():
 
 @api_bp.route('/cargos/<int:cargo_id>', methods=['PUT'])
 def atualizar_cargo_api(cargo_id):
-    """Atualiza um cargo existente"""
     dados = request.get_json()
     if not dados:
         return jsonify({"erro": "Corpo JSON vazio"}), 400
-    
     try:
         if atualizar_cargo(cargo_id, dados):
             return jsonify({"mensagem": "Cargo atualizado com sucesso"}), 200
@@ -606,7 +608,6 @@ def atualizar_cargo_api(cargo_id):
 
 @api_bp.route('/cargos/<int:cargo_id>', methods=['DELETE'])
 def excluir_cargo_api(cargo_id):
-    """Exclui um cargo"""
     try:
         if excluir_cargo(cargo_id):
             return jsonify({"mensagem": "Cargo excluído com sucesso"}), 200
@@ -618,25 +619,22 @@ def excluir_cargo_api(cargo_id):
 
 
 # ============================================================================
-# 6B. PROGRAMAS (CRUD COMPLETO)
+# 6B. PROGRAMAS
 # ============================================================================
 
 @api_bp.route('/programas', methods=['GET'])
 def listar_programas():
-    """Lista programas (com suporte a dropdown)"""
     try:
         if request.args.get('dropdown') == 'true':
             with get_db_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute("SELECT id, nome, categoria FROM programas WHERE ativo = 1 ORDER BY nome")
                 return jsonify([dict(row) for row in cursor.fetchall()])
-        
         filtros = {}
         if request.args.get('nome'):
             filtros['nome'] = request.args.get('nome')
         if request.args.get('categoria'):
             filtros['categoria'] = request.args.get('categoria')
-        
         return jsonify([dict(row) for row in buscar_programas(filtros)])
     except Exception as e:
         return jsonify({"erro": f"Erro ao buscar programas: {str(e)}"}), 500
@@ -644,7 +642,6 @@ def listar_programas():
 
 @api_bp.route('/programas/<int:programa_id>', methods=['GET'])
 def obter_programa_api(programa_id):
-    """Obtém um programa específico"""
     try:
         resultado = obter_programa(programa_id)
         return jsonify(resultado) if resultado else (jsonify({"erro": "Programa não encontrado"}), 404)
@@ -654,11 +651,9 @@ def obter_programa_api(programa_id):
 
 @api_bp.route('/programas', methods=['POST'])
 def criar_programa_api():
-    """Cria um novo programa"""
     dados = request.get_json()
     if not dados or not dados.get('nome'):
         return jsonify({"erro": "Campo 'nome' é obrigatório"}), 400
-    
     try:
         programa_id = criar_programa(dados)
         return jsonify({
@@ -676,11 +671,9 @@ def criar_programa_api():
 
 @api_bp.route('/programas/<int:programa_id>', methods=['PUT'])
 def atualizar_programa_api(programa_id):
-    """Atualiza um programa existente"""
     dados = request.get_json()
     if not dados:
         return jsonify({"erro": "Corpo JSON vazio"}), 400
-    
     try:
         if atualizar_programa(programa_id, dados):
             return jsonify({"mensagem": "Programa atualizado com sucesso"}), 200
@@ -693,7 +686,6 @@ def atualizar_programa_api(programa_id):
 
 @api_bp.route('/programas/<int:programa_id>', methods=['DELETE'])
 def excluir_programa_api(programa_id):
-    """Exclui (desativa) um programa"""
     try:
         if excluir_programa(programa_id):
             return jsonify({"mensagem": "Programa desativado com sucesso"}), 200
@@ -705,12 +697,11 @@ def excluir_programa_api(programa_id):
 
 
 # ============================================================================
-# 6C. PERFIS DE CARGO (ASSOCIAÇÃO CARGO ↔ PROGRAMAS)
+# 6C. PERFIS DE CARGO
 # ============================================================================
 
 @api_bp.route('/perfis-cargo', methods=['GET'])
 def listar_perfis_cargo():
-    """Lista todos os cargos com contagem de programas associados"""
     try:
         with get_db_connection() as conn:
             cursor = conn.cursor()
@@ -733,35 +724,24 @@ def listar_perfis_cargo():
 
 @api_bp.route('/perfis-cargo/<int:cargo_id>', methods=['GET'])
 def obter_perfil_cargo(cargo_id):
-    """Obtém detalhes de um perfil de cargo (programas associados)"""
     try:
         with get_db_connection() as conn:
             cursor = conn.cursor()
-            
-            # Dados do cargo
             cursor.execute("SELECT id, nome, descricao FROM cargos WHERE id = ?", (cargo_id,))
             cargo = cursor.fetchone()
             if not cargo:
                 return jsonify({"erro": "Cargo não encontrado"}), 404
-            
             cargo_dict = dict(cargo)
-            
-            # Programas associados
             cursor.execute("""
-                SELECT cp.programa_id, cp.obrigatorio,
-                       p.nome, p.categoria, p.fornecedor, p.tipo
+                SELECT cp.programa_id, cp.obrigatorio, p.nome, p.categoria, p.fornecedor, p.tipo
                 FROM cargo_programas cp
                 JOIN programas p ON cp.programa_id = p.id
                 WHERE cp.cargo_id = ? AND p.ativo = 1
                 ORDER BY cp.obrigatorio DESC, p.nome
             """, (cargo_id,))
-            
             cargo_dict['programas'] = [dict(row) for row in cursor.fetchall()]
-            
-            # Todos os programas disponíveis (para seleção)
             cursor.execute("SELECT id, nome, categoria, tipo FROM programas WHERE ativo = 1 ORDER BY nome")
             cargo_dict['todos_programas'] = [dict(row) for row in cursor.fetchall()]
-            
             return jsonify(cargo_dict)
     except Exception as e:
         import traceback
@@ -771,34 +751,24 @@ def obter_perfil_cargo(cargo_id):
 
 @api_bp.route('/perfis-cargo/<int:cargo_id>', methods=['PUT'])
 def salvar_perfil_cargo(cargo_id):
-    """Salva os programas associados a um cargo"""
     dados = request.get_json()
     if not dados or 'programas' not in dados:
         return jsonify({"erro": "Campo 'programas' obrigatório"}), 400
-    
     try:
         with get_db_connection() as conn:
             cursor = conn.cursor()
-            
-            # Verifica se o cargo existe
             cursor.execute("SELECT id FROM cargos WHERE id = ?", (cargo_id,))
             if not cursor.fetchone():
                 return jsonify({"erro": "Cargo não encontrado"}), 404
-            
-            # Remove associações antigas
             cursor.execute("DELETE FROM cargo_programas WHERE cargo_id = ?", (cargo_id,))
-            
-            # Insere novas associações
             for prog in dados['programas']:
                 programa_id = prog.get('programa_id')
                 obrigatorio = 1 if prog.get('obrigatorio', False) else 0
-                
                 if programa_id:
                     cursor.execute("""
                         INSERT INTO cargo_programas (cargo_id, programa_id, obrigatorio)
                         VALUES (?, ?, ?)
                     """, (cargo_id, programa_id, obrigatorio))
-            
             conn.commit()
             return jsonify({"mensagem": "Perfil de cargo atualizado com sucesso"}), 200
     except Exception as e:
@@ -808,7 +778,7 @@ def salvar_perfil_cargo(cargo_id):
 
 
 # ============================================================================
-# 7. PERFIS (DE ACESSO)
+# 7. PERFIS (ACESSO)
 # ============================================================================
 
 @api_bp.route('/perfis', methods=['GET'])
@@ -852,7 +822,6 @@ def exportar_ativos():
         resultados = buscar_ativos(filtros)
         if not resultados:
             return jsonify({'sucesso': False, 'erro': 'Nenhum ativo encontrado'}), 404
-        
         output = StringIO()
         writer = csv.writer(output)
         cabecalho = ['codigo_ativo', 'tipo_ativo', 'categoria', 'descricao', 'status',
@@ -860,26 +829,18 @@ def exportar_ativos():
         writer.writerow(cabecalho)
         for row in resultados:
             writer.writerow([str(row.get(c, '')) if row.get(c) is not None else '' for c in cabecalho])
-        
         filename = f'ativos_{datetime.now().strftime("%Y%m%d_%H%M%S")}.csv'
-        return Response(
-            output.getvalue(),
-            mimetype='text/csv',
-            headers={'Content-Disposition': f'attachment; filename={filename}'}
-        )
+        return Response(output.getvalue(), mimetype='text/csv', headers={'Content-Disposition': f'attachment; filename={filename}'})
     except Exception as e:
         return jsonify({'sucesso': False, 'erro': f'Erro ao exportar: {str(e)}'}), 500
 
 
 @api_bp.route('/ativos/relatorio-pdf', methods=['GET'])
 def gerar_relatorio_pdf():
-    """Gera relatório PDF dos ativos com filtros aplicados"""
     try:
         filtros = {}
-        campos_filtro = ['tipo_ativo', 'categoria', 'status', 'codigo_ativo',
-                         'descricao', 'ambiente_local', 'predio', 'setor_local',
-                         'proprietario', 'usuario']
-        
+        campos_filtro = ['tipo_ativo', 'categoria', 'status', 'codigo_ativo', 'descricao',
+                         'ambiente_local', 'predio', 'setor_local', 'proprietario', 'usuario']
         for campo in campos_filtro:
             valor = request.args.get(campo)
             if valor:
@@ -887,11 +848,9 @@ def gerar_relatorio_pdf():
                     filtros[campo] = [v.strip() for v in valor.split(',') if v.strip()]
                 else:
                     filtros[campo] = valor
-        
         resultados = buscar_ativos(filtros)
         if not resultados:
             return jsonify({'sucesso': False, 'erro': 'Nenhum ativo encontrado para o relatório'}), 404
-        
         filtros_legiveis = {}
         if filtros.get('tipo_ativo'):
             filtros_legiveis['Tipo'] = filtros['tipo_ativo']
@@ -901,20 +860,9 @@ def gerar_relatorio_pdf():
             filtros_legiveis['Proprietário'] = filtros['proprietario']
         if filtros.get('codigo_ativo'):
             filtros_legiveis['Código'] = filtros['codigo_ativo']
-        
-        pdf_bytes = gerar_pdf_ativos(
-            [dict(row) for row in resultados],
-            filtros_aplicados=filtros_legiveis
-        )
-        
+        pdf_bytes = gerar_pdf_ativos([dict(row) for row in resultados], filtros_aplicados=filtros_legiveis)
         filename = f'relatorio_ativos_{datetime.now().strftime("%Y%m%d_%H%M%S")}.pdf'
-        
-        return send_file(
-            io.BytesIO(pdf_bytes),
-            mimetype='application/pdf',
-            as_attachment=True,
-            download_name=filename
-        )
+        return send_file(io.BytesIO(pdf_bytes), mimetype='application/pdf', as_attachment=True, download_name=filename)
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -925,32 +873,25 @@ def gerar_relatorio_pdf():
 def processar_lote_ativos():
     if 'file' not in request.files:
         return jsonify({"erro": "Nenhum arquivo enviado"}), 400
-    
     arquivo = request.files['file']
     if not arquivo.filename.endswith('.csv'):
         return jsonify({"erro": "Apenas arquivos CSV são permitidos"}), 400
-    
     try:
         stream = io.StringIO(arquivo.stream.read().decode("UTF-8-sig"))
         csv_input = csv.DictReader(stream, delimiter=';')
-        
         if 'DESCRITIVO' not in csv_input.fieldnames:
             return jsonify({"erro": "Formato de CSV inválido. Use o modelo da obra."}), 400
-        
         resultados = {"sucesso": 0, "erros": [], "detalhes": []}
-        
         with get_db_connection() as conn:
             cursor = conn.cursor()
             cache_empresas = {r['nome']: r['id'] for r in cursor.execute("SELECT id, nome FROM empresas").fetchall()}
             cache_locais = {r['nome']: r['id'] for r in cursor.execute("SELECT id, nome FROM locais").fetchall()}
             cache_usuarios = {r['nome_completo']: r['id'] for r in cursor.execute("SELECT id, nome_completo FROM usuarios").fetchall()}
-            
             for linha_num, linha in enumerate(csv_input, start=2):
                 try:
                     descritivo = linha.get('DESCRITIVO', '').strip()
                     if not descritivo:
                         continue
-                    
                     pat_serie = linha.get('PATRIMONIO_NUMERO_SERIE', '').strip()
                     patrimonio, numero_serie = None, None
                     if '/' in pat_serie:
@@ -961,7 +902,6 @@ def processar_lote_ativos():
                             numero_serie = partes[1]
                     elif pat_serie and pat_serie.upper() not in ['SEM PATR', 'SEM SN']:
                         numero_serie = pat_serie
-                    
                     centro_custo = linha.get('CENTRO CUSTO', '').strip()
                     empresa_id = cache_empresas.get(centro_custo)
                     if not empresa_id:
@@ -970,15 +910,12 @@ def processar_lote_ativos():
                         empresa_id = res[0] if res else None
                     if not empresa_id:
                         raise ValueError(f"Proprietário '{centro_custo}' não encontrado")
-                    
                     local_nome = linha.get('LOCAL ATUAL', '').strip()
                     local_id = cache_locais.get(local_nome)
                     if not local_id:
                         raise ValueError(f"Local '{local_nome}' não cadastrado no sistema")
-                    
                     usuario_nome = linha.get('USUÁRIO', '').strip()
                     usuario_id = cache_usuarios.get(usuario_nome)
-                    
                     desc_upper = descritivo.upper()
                     tipo_ativo, categoria = 'hardware', 'Outros'
                     if 'NOTEBOOK' in desc_upper:
@@ -993,15 +930,12 @@ def processar_lote_ativos():
                         tipo_ativo, categoria = 'periferico', 'Impressora'
                     elif 'RADIO' in desc_upper or 'WALKIE' in desc_upper:
                         tipo_ativo, categoria = 'radio', 'Walkie-Talkie'
-                    
                     obs = linha.get('OBSERVAÇÃO', '').strip().upper()
                     status = ('Desmobilizado' if 'DESMOBILIZADO' in obs
                               else 'Em Estoque' if 'ESTOQUE' in obs
                               else 'Com Defeito' if 'DEFEITO' in obs
                               else 'Em uso')
-                    
                     codigo_ativo = f"{categoria[:3].upper()}-{linha_num}"
-                    
                     cursor.execute("""
                         INSERT INTO ativos (codigo_ativo, patrimonio, numero_serie, tipo_ativo, categoria,
                                            descricao, status, proprietario_id, usuario_atual_id, local_atual_id,
@@ -1010,21 +944,14 @@ def processar_lote_ativos():
                     """, (codigo_ativo, patrimonio, numero_serie, tipo_ativo, categoria,
                           descritivo, status, empresa_id, usuario_id, local_id,
                           linha.get('OBRA / PROJETO'), obs))
-                    
                     ativo_id = cursor.lastrowid
-                    
                     if 'IMEI' in linha and linha['IMEI']:
-                        cursor.execute(
-                            "INSERT INTO atributos_ativos (ativo_id, chave, valor) VALUES (?, ?, ?)",
-                            (ativo_id, 'imei', linha['IMEI'])
-                        )
-                    
+                        cursor.execute("INSERT INTO atributos_ativos (ativo_id, chave, valor) VALUES (?, ?, ?)",
+                                       (ativo_id, 'imei', linha['IMEI']))
                     resultados["sucesso"] += 1
                 except Exception as e:
                     resultados["erros"].append(f"Linha {linha_num}: {str(e)}")
-            
             conn.commit()
-        
         return jsonify({
             "mensagem": f"Processamento concluído: {resultados['sucesso']} importados.",
             "resultados": resultados
@@ -1062,51 +989,58 @@ def login_api():
 
 
 # ============================================================================
-# 11. DASHBOARD
+# 11. DASHBOARD (CORRIGIDO)
 # ============================================================================
 
 @api_bp.route('/dashboard', methods=['GET'])
 def dashboard_data():
     """Retorna dados agregados para o dashboard com filtros opcionais"""
     try:
-        # Captura filtros do gráfico de locais
         filtros_locais = {}
         if request.args.get('ambiente'):
             filtros_locais['ambiente'] = request.args.get('ambiente')
         if request.args.get('setor'):
             filtros_locais['setor'] = request.args.get('setor')
-        
-        # Contagens básicas
+
         total_ativos = contar_ativos()
         ativos_por_status = contar_ativos_por_status()
         ativos_por_tipo = contar_ativos_por_tipo()
         ativos_por_categoria = contar_ativos_por_categoria()
         ativos_por_proprietario = contar_ativos_por_proprietario()
-        
-        # ✅ Passa filtros para a função de locais
         ativos_por_local = contar_ativos_por_local(filtros_locais)
-        
-        # Contagens auxiliares
+
         total_usuarios_ativos = contar_usuarios_ativos()
         total_usuarios_inativos = contar_usuarios_inativos()
         total_empresas = contar_empresas()
         total_locais = contar_locais_ativos()
         total_setores = contar_setores_ativos()
-        
-        # Extrair valores por status
+
         status_dict = {row['status']: row['total'] for row in ativos_por_status}
         em_uso = status_dict.get('Em uso', 0)
         devolvido = status_dict.get('Devolvido', 0)
         em_estoque = status_dict.get('Em Estoque', 0)
         com_defeito = status_dict.get('Com Defeito', 0)
         desmobilizado = status_dict.get('Desmobilizado', 0)
-        
-        # Dados complementares
+
         ativos_recentes = [dict(row) for row in buscar_ativos_recentes(5)]
         ativos_com_defeito = [dict(row) for row in buscar_ativos_com_defeito()]
         ativos_sem_usuario = [dict(row) for row in buscar_ativos_sem_usuario()]
-        
-        # ✅ Retorna também os valores únicos de ambiente e setor para os dropdowns
+
+        # Contagem de usuários sem ativos
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT COUNT(*) as total FROM usuarios
+                WHERE id NOT IN (
+                    SELECT DISTINCT usuario_atual_id
+                    FROM ativos
+                    WHERE usuario_atual_id IS NOT NULL
+                )
+                AND status = 'Ativo'
+            """)
+            usuarios_sem_ativos_count = cursor.fetchone()['total']
+
+        # Dropdowns de ambiente e setor
         with get_db_connection() as conn:
             cursor = conn.cursor()
             ambientes = [r[0] for r in cursor.execute(
@@ -1115,7 +1049,7 @@ def dashboard_data():
             setores = [r[0] for r in cursor.execute(
                 "SELECT DISTINCT setor FROM locais WHERE setor IS NOT NULL ORDER BY setor"
             ).fetchall()]
-        
+
         return jsonify({
             'sucesso': True,
             'dados': {
@@ -1147,7 +1081,8 @@ def dashboard_data():
                 },
                 'alertas': {
                     'ativos_com_defeito': ativos_com_defeito,
-                    'ativos_sem_usuario': ativos_sem_usuario
+                    'ativos_sem_usuario': ativos_sem_usuario,
+                    'usuarios_sem_ativos': usuarios_sem_ativos_count
                 },
                 'recentes': ativos_recentes
             }
@@ -1159,7 +1094,7 @@ def dashboard_data():
 
 
 # ============================================================================
-# 12. DETALHES DE LOCAIS (para o dashboard - accordion)
+# 12. DETALHES DE LOCAIS (Accordion)
 # ============================================================================
 
 @api_bp.route('/dashboard/locais-detalhes', methods=['GET'])
@@ -1168,8 +1103,6 @@ def dashboard_locais_detalhes():
     try:
         with get_db_connection() as conn:
             cursor = conn.cursor()
-            
-            # Lista todos os locais com ativos
             cursor.execute("""
                 SELECT l.id, l.nome, l.codigo, l.ambiente, l.predio, l.setor,
                        COUNT(a.id) as total_ativos
@@ -1181,13 +1114,11 @@ def dashboard_locais_detalhes():
                 ORDER BY total_ativos DESC, l.nome
             """)
             locais = [dict(r) for r in cursor.fetchall()]
-            
-            # Para cada local, busca usuários e seus ativos
+
             for local in locais:
                 cursor.execute("""
                     SELECT u.id as usuario_id, u.nome_completo, u.matricula,
-                           c.nome as cargo_nome,
-                           COUNT(a.id) as total_ativos
+                           c.nome as cargo_nome, COUNT(a.id) as total_ativos
                     FROM usuarios u
                     JOIN ativos a ON a.usuario_atual_id = u.id
                     LEFT JOIN cargos c ON u.cargo_id = c.id
@@ -1196,8 +1127,7 @@ def dashboard_locais_detalhes():
                     ORDER BY total_ativos DESC
                 """, (local['id'],))
                 usuarios = [dict(r) for r in cursor.fetchall()]
-                
-                # Para cada usuário, busca seus ativos neste local
+
                 for usuario in usuarios:
                     cursor.execute("""
                         SELECT a.id, a.codigo_ativo, a.patrimonio, a.descricao,
@@ -1209,21 +1139,21 @@ def dashboard_locais_detalhes():
                         ORDER BY a.categoria, a.codigo_ativo
                     """, (usuario['usuario_id'], local['id']))
                     usuario['ativos'] = [dict(r) for r in cursor.fetchall()]
-                
+
                 local['usuarios'] = usuarios
-                
-                # Ativos sem usuário vinculado (estoque/devolvidos)
+
                 cursor.execute("""
                     SELECT a.id, a.codigo_ativo, a.patrimonio, a.descricao,
                            a.tipo_ativo, a.categoria, a.status,
                            e.nome as proprietario_nome
                     FROM ativos a
                     LEFT JOIN empresas e ON a.proprietario_id = e.id
-                    WHERE a.local_atual_id = ? AND (a.usuario_atual_id IS NULL OR a.usuario_atual_id = '')
+                    WHERE a.local_atual_id = ?
+                      AND (a.usuario_atual_id IS NULL OR a.usuario_atual_id = '')
                     ORDER BY a.categoria, a.codigo_ativo
                 """, (local['id'],))
                 local['ativos_sem_usuario'] = [dict(r) for r in cursor.fetchall()]
-            
+
             return jsonify(locais)
     except Exception as e:
         import traceback
@@ -1233,67 +1163,32 @@ def dashboard_locais_detalhes():
 
 @api_bp.route('/locais/<int:local_id>/detalhes', methods=['GET'])
 def detalhes_local(local_id):
-    """Retorna detalhes completos de um local: categorias, proprietários, usuários e ativos"""
+    """Retorna detalhes completos de um local"""
     try:
         with get_db_connection() as conn:
             cursor = conn.cursor()
-            
-            # Dados do local
-            cursor.execute("""
-                SELECT id, nome, codigo, ambiente, predio, setor
-                FROM locais WHERE id = ? AND ativo = 1
-            """, (local_id,))
+            cursor.execute("SELECT id, nome, codigo, ambiente, predio, setor FROM locais WHERE id = ? AND ativo = 1",
+                           (local_id,))
             local = cursor.fetchone()
             if not local:
                 return jsonify({"erro": "Local não encontrado"}), 404
-            
             local_dict = dict(local)
-            
-            # Total de ativos no local
-            cursor.execute("""
-                SELECT COUNT(*) as total FROM ativos WHERE local_atual_id = ?
-            """, (local_id,))
+
+            cursor.execute("SELECT COUNT(*) as total FROM ativos WHERE local_atual_id = ?", (local_id,))
             local_dict['total_ativos'] = cursor.fetchone()['total']
-            
-            # ✅ Ativos por categoria
-            cursor.execute("""
-                SELECT categoria, COUNT(*) as total
-                FROM ativos WHERE local_atual_id = ?
-                GROUP BY categoria
-                ORDER BY total DESC
-            """, (local_id,))
+
+            cursor.execute("SELECT categoria, COUNT(*) as total FROM ativos WHERE local_atual_id = ? GROUP BY categoria ORDER BY total DESC", (local_id,))
             local_dict['ativos_por_categoria'] = [dict(r) for r in cursor.fetchall()]
-            
-            # ✅ Ativos por tipo (notebook, monitor, etc.)
-            cursor.execute("""
-                SELECT tipo_ativo, COUNT(*) as total
-                FROM ativos WHERE local_atual_id = ?
-                GROUP BY tipo_ativo
-                ORDER BY total DESC
-            """, (local_id,))
+
+            cursor.execute("SELECT tipo_ativo, COUNT(*) as total FROM ativos WHERE local_atual_id = ? GROUP BY tipo_ativo ORDER BY total DESC", (local_id,))
             local_dict['ativos_por_tipo'] = [dict(r) for r in cursor.fetchall()]
-            
-            # ✅ Ativos por proprietário
-            cursor.execute("""
-                SELECT e.nome as proprietario_nome, COUNT(a.id) as total
-                FROM ativos a
-                LEFT JOIN empresas e ON a.proprietario_id = e.id
-                WHERE a.local_atual_id = ?
-                GROUP BY e.nome
-                ORDER BY total DESC
-            """, (local_id,))
+
+            cursor.execute("SELECT e.nome as proprietario_nome, COUNT(a.id) as total FROM ativos a LEFT JOIN empresas e ON a.proprietario_id = e.id WHERE a.local_atual_id = ? GROUP BY e.nome ORDER BY total DESC", (local_id,))
             local_dict['ativos_por_proprietario'] = [dict(r) for r in cursor.fetchall()]
-            
-            # ✅ Ativos por status
-            cursor.execute("""
-                SELECT status, COUNT(*) as total
-                FROM ativos WHERE local_atual_id = ?
-                GROUP BY status
-                ORDER BY total DESC
-            """, (local_id,))
+
+            cursor.execute("SELECT status, COUNT(*) as total FROM ativos WHERE local_atual_id = ? GROUP BY status ORDER BY total DESC", (local_id,))
             local_dict['ativos_por_status'] = [dict(r) for r in cursor.fetchall()]
-            
-            # ✅ Usuários com ativos neste local (com detalhes dos ativos)
+
             cursor.execute("""
                 SELECT u.id, u.nome_completo, u.matricula, u.email,
                        c.nome as cargo_nome, s.nome as setor_nome,
@@ -1307,8 +1202,7 @@ def detalhes_local(local_id):
                 ORDER BY total_ativos DESC
             """, (local_id,))
             usuarios = [dict(r) for r in cursor.fetchall()]
-            
-            # Para cada usuário, busca os ativos em posse
+
             for usuario in usuarios:
                 cursor.execute("""
                     SELECT a.id, a.codigo_ativo, a.patrimonio, a.descricao,
@@ -1320,10 +1214,9 @@ def detalhes_local(local_id):
                     ORDER BY a.codigo_ativo
                 """, (usuario['id'], local_id))
                 usuario['ativos'] = [dict(r) for r in cursor.fetchall()]
-            
+
             local_dict['usuarios'] = usuarios
-            
-            # ✅ Lista completa de ativos no local (para referência)
+
             cursor.execute("""
                 SELECT a.id, a.codigo_ativo, a.patrimonio, a.descricao,
                        a.tipo_ativo, a.categoria, a.status,
@@ -1336,14 +1229,16 @@ def detalhes_local(local_id):
                 ORDER BY a.codigo_ativo
             """, (local_id,))
             local_dict['ativos'] = [dict(r) for r in cursor.fetchall()]
-            
+
             return jsonify(local_dict)
     except Exception as e:
         import traceback
         traceback.print_exc()
         return jsonify({"erro": f"Erro ao buscar detalhes: {str(e)}"}), 500
+
+
 # ============================================================================
-# 13. SETORES E LOCAIS (para o dashboard - tabela estilo Campaigns)
+# 13. SETORES E LOCAIS (Tabela Dashboard) - CORRIGIDO
 # ============================================================================
 
 @api_bp.route('/dashboard/setores-locais', methods=['GET'])
@@ -1352,20 +1247,14 @@ def dashboard_setores_locais():
     try:
         with get_db_connection() as conn:
             cursor = conn.cursor()
-            
-            # Locais com totais de ativos (em uso e disponível) e usuários
             cursor.execute("""
-                SELECT 
-                    l.id,
-                    l.nome as local_nome,
-                    l.codigo as local_codigo,
-                    l.ambiente,
-                    l.predio,
-                    l.setor as setor_nome,
+                SELECT
+                    l.id, l.nome as local_nome, l.codigo as local_codigo,
+                    l.ambiente, l.predio, l.setor as setor_nome,
                     COUNT(a.id) as total_ativos,
-                    SUM(CASE WHEN a.status = 'Em uso' THEN 1 ELSE 0 END) as ativos_em_uso,
-                    SUM(CASE WHEN a.status IN ('Em Estoque', 'Devolvido') THEN 1 ELSE 0 END) as ativos_disponiveis,
-                    SUM(CASE WHEN a.status = 'Com Defeito' THEN 1 ELSE 0 END) as ativos_defeito,
+                    COALESCE(SUM(CASE WHEN a.status = 'Em uso' THEN 1 ELSE 0 END), 0) as ativos_em_uso,
+                    COALESCE(SUM(CASE WHEN a.status IN ('Em Estoque', 'Devolvido') THEN 1 ELSE 0 END), 0) as ativos_disponiveis,
+                    COALESCE(SUM(CASE WHEN a.status = 'Com Defeito' THEN 1 ELSE 0 END), 0) as ativos_defeito,
                     COUNT(DISTINCT a.usuario_atual_id) as total_usuarios
                 FROM locais l
                 LEFT JOIN ativos a ON a.local_atual_id = l.id
@@ -1374,19 +1263,17 @@ def dashboard_setores_locais():
                 ORDER BY total_ativos DESC, l.nome ASC
             """)
             locais = [dict(r) for r in cursor.fetchall()]
-            
-            # ✅ DEPOIS (correto - relativo ao total geral)
+
+            # ✅ Cálculo correto: percentual relativo ao TOTAL GERAL
             total_geral = sum(l['total_ativos'] for l in locais) or 1
             for local in locais:
                 local['percentual'] = round((local['total_ativos'] / total_geral) * 100, 1)
-            
-            # Resumo por setor (agregação)
+
             cursor.execute("""
-                SELECT 
-                    l.setor as setor_nome,
-                    COUNT(DISTINCT l.id) as total_locais,
-                    COUNT(a.id) as total_ativos,
-                    COUNT(DISTINCT a.usuario_atual_id) as total_usuarios
+                SELECT l.setor as setor_nome,
+                       COUNT(DISTINCT l.id) as total_locais,
+                       COUNT(a.id) as total_ativos,
+                       COUNT(DISTINCT a.usuario_atual_id) as total_usuarios
                 FROM locais l
                 LEFT JOIN ativos a ON a.local_atual_id = l.id
                 WHERE l.ativo = 1 AND l.setor IS NOT NULL
@@ -1394,16 +1281,91 @@ def dashboard_setores_locais():
                 ORDER BY total_ativos DESC
             """)
             setores_resumo = [dict(r) for r in cursor.fetchall()]
-            
+
             return jsonify({
                 'sucesso': True,
                 'dados': {
                     'locais': locais,
                     'setores_resumo': setores_resumo,
-                    'max_ativos': max_ativos
+                    'total_geral_ativos': total_geral
                 }
             })
     except Exception as e:
         import traceback
         traceback.print_exc()
-        return jsonify({"erro": f"Erro ao buscar setores/locais: {str(e)}"}), 500
+        return jsonify({"sucesso": False, "erro": f"Erro ao buscar setores/locais: {str(e)}"}), 500
+
+
+# ============================================================================
+# 14. PROPRIETÁRIOS E ATIVOS (drill-down)
+# ============================================================================
+
+@api_bp.route('/dashboard/proprietarios-detalhes', methods=['GET'])
+def dashboard_proprietarios_detalhes():
+    """Retorna proprietários com seus ativos agrupados por local"""
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT
+                    e.id,
+                    e.nome as proprietario_nome,
+                    e.tipo as proprietario_tipo,
+                    COUNT(a.id) as total_ativos,
+                    COALESCE(SUM(CASE WHEN a.status = 'Em uso' THEN 1 ELSE 0 END), 0) as ativos_em_uso,
+                    COALESCE(SUM(CASE WHEN a.status IN ('Em Estoque', 'Devolvido') THEN 1 ELSE 0 END), 0) as ativos_disponiveis,
+                    COALESCE(SUM(CASE WHEN a.status = 'Com Defeito' THEN 1 ELSE 0 END), 0) as ativos_defeito
+                FROM empresas e
+                LEFT JOIN ativos a ON a.proprietario_id = e.id
+                GROUP BY e.id
+                HAVING total_ativos > 0
+                ORDER BY total_ativos DESC, e.nome ASC
+            """)
+            proprietarios = [dict(r) for r in cursor.fetchall()]
+
+            for prop in proprietarios:
+                cursor.execute("""
+                    SELECT l.id as local_id, l.nome as local_nome,
+                           l.ambiente, l.setor as setor_nome,
+                           COUNT(a.id) as total_ativos
+                    FROM ativos a
+                    LEFT JOIN locais l ON a.local_atual_id = l.id
+                    WHERE a.proprietario_id = ?
+                    GROUP BY l.id
+                    ORDER BY total_ativos DESC
+                """, (prop['id'],))
+                locais = [dict(r) for r in cursor.fetchall()]
+
+                for local in locais:
+                    cursor.execute("""
+                        SELECT a.id, a.codigo_ativo, a.patrimonio, a.descricao,
+                               a.tipo_ativo, a.categoria, a.status,
+                               u.nome_completo as usuario_nome,
+                               l.nome as local_nome
+                        FROM ativos a
+                        LEFT JOIN usuarios u ON a.usuario_atual_id = u.id
+                        LEFT JOIN locais l ON a.local_atual_id = l.id
+                        WHERE a.proprietario_id = ? AND a.local_atual_id = ?
+                        ORDER BY a.categoria, a.codigo_ativo
+                    """, (prop['id'], local['local_id']))
+                    local['ativos'] = [dict(r) for r in cursor.fetchall()]
+
+                prop['locais'] = locais
+
+                cursor.execute("""
+                    SELECT a.id, a.codigo_ativo, a.patrimonio, a.descricao,
+                           a.tipo_ativo, a.categoria, a.status,
+                           u.nome_completo as usuario_nome
+                    FROM ativos a
+                    LEFT JOIN usuarios u ON a.usuario_atual_id = u.id
+                    WHERE a.proprietario_id = ?
+                      AND (a.local_atual_id IS NULL OR a.local_atual_id = '')
+                    ORDER BY a.categoria, a.codigo_ativo
+                """, (prop['id'],))
+                prop['ativos_sem_local'] = [dict(r) for r in cursor.fetchall()]
+
+            return jsonify(proprietarios)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({"erro": f"Erro ao buscar proprietários: {str(e)}"}), 500
