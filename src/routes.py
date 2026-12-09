@@ -1,11 +1,15 @@
-# src/routes.py - VERSÃO FINAL CONSOLIDADA (v2.3)
+# src/routes.py - VERSÃO FINAL CONSOLIDADA (v2.4)
 import sqlite3
 import csv
 import io
+import os
+import uuid
+import re
 from pdf_generator import gerar_pdf_ativos
 from datetime import datetime
 from io import StringIO
 from flask import Blueprint, jsonify, request, Response, send_file
+from parsers import ActivityParser, Exporter
 
 from models import (
     get_db_connection,
@@ -465,7 +469,6 @@ def excluir_usuario_api(usuario_id):
 
 @api_bp.route('/usuarios/atualizar-matriculas-lote', methods=['POST'])
 def atualizar_matriculas_lote():
-    """Atualiza matrículas de usuários em lote via CSV"""
     if 'file' not in request.files:
         return jsonify({"erro": "Nenhum arquivo enviado"}), 400
     arquivo = request.files['file']
@@ -510,7 +513,6 @@ def atualizar_matriculas_lote():
 
 @api_bp.route('/usuarios/sem-ativos', methods=['GET'])
 def usuarios_sem_ativos():
-    """Retorna lista de usuários ativos que não possuem nenhum ativo vinculado"""
     try:
         with get_db_connection() as conn:
             cursor = conn.cursor()
@@ -521,8 +523,8 @@ def usuarios_sem_ativos():
                 LEFT JOIN cargos c ON u.cargo_id = c.id
                 LEFT JOIN setores s ON u.setor_id = s.id
                 WHERE u.id NOT IN (
-                    SELECT DISTINCT usuario_atual_id 
-                    FROM ativos 
+                    SELECT DISTINCT usuario_atual_id
+                    FROM ativos
                     WHERE usuario_atual_id IS NOT NULL
                 )
                 AND u.status = 'Ativo'
@@ -989,12 +991,11 @@ def login_api():
 
 
 # ============================================================================
-# 11. DASHBOARD (CORRIGIDO)
+# 11. DASHBOARD
 # ============================================================================
 
 @api_bp.route('/dashboard', methods=['GET'])
 def dashboard_data():
-    """Retorna dados agregados para o dashboard com filtros opcionais"""
     try:
         filtros_locais = {}
         if request.args.get('ambiente'):
@@ -1026,7 +1027,6 @@ def dashboard_data():
         ativos_com_defeito = [dict(row) for row in buscar_ativos_com_defeito()]
         ativos_sem_usuario = [dict(row) for row in buscar_ativos_sem_usuario()]
 
-        # Contagem de usuários sem ativos
         with get_db_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("""
@@ -1040,7 +1040,6 @@ def dashboard_data():
             """)
             usuarios_sem_ativos_count = cursor.fetchone()['total']
 
-        # Dropdowns de ambiente e setor
         with get_db_connection() as conn:
             cursor = conn.cursor()
             ambientes = [r[0] for r in cursor.execute(
@@ -1099,7 +1098,6 @@ def dashboard_data():
 
 @api_bp.route('/dashboard/locais-detalhes', methods=['GET'])
 def dashboard_locais_detalhes():
-    """Retorna locais com usuários e ativos agrupados para exibição no dashboard"""
     try:
         with get_db_connection() as conn:
             cursor = conn.cursor()
@@ -1163,7 +1161,6 @@ def dashboard_locais_detalhes():
 
 @api_bp.route('/locais/<int:local_id>/detalhes', methods=['GET'])
 def detalhes_local(local_id):
-    """Retorna detalhes completos de um local"""
     try:
         with get_db_connection() as conn:
             cursor = conn.cursor()
@@ -1238,12 +1235,11 @@ def detalhes_local(local_id):
 
 
 # ============================================================================
-# 13. SETORES E LOCAIS (Tabela Dashboard) - CORRIGIDO
+# 13. SETORES E LOCAIS (Tabela Dashboard)
 # ============================================================================
 
 @api_bp.route('/dashboard/setores-locais', methods=['GET'])
 def dashboard_setores_locais():
-    """Retorna locais com setor, ambiente, prédios e totais de ativos/usuários"""
     try:
         with get_db_connection() as conn:
             cursor = conn.cursor()
@@ -1264,7 +1260,6 @@ def dashboard_setores_locais():
             """)
             locais = [dict(r) for r in cursor.fetchall()]
 
-            # ✅ Cálculo correto: percentual relativo ao TOTAL GERAL
             total_geral = sum(l['total_ativos'] for l in locais) or 1
             for local in locais:
                 local['percentual'] = round((local['total_ativos'] / total_geral) * 100, 1)
@@ -1302,7 +1297,6 @@ def dashboard_setores_locais():
 
 @api_bp.route('/dashboard/proprietarios-detalhes', methods=['GET'])
 def dashboard_proprietarios_detalhes():
-    """Retorna proprietários com seus ativos agrupados por local"""
     try:
         with get_db_connection() as conn:
             cursor = conn.cursor()
@@ -1369,3 +1363,102 @@ def dashboard_proprietarios_detalhes():
         import traceback
         traceback.print_exc()
         return jsonify({"erro": f"Erro ao buscar proprietários: {str(e)}"}), 500
+
+
+# ============================================================================
+# 15. ATIVIDADES DE TI (Parser de PDF - Standalone)
+# ============================================================================
+
+UPLOAD_DIR_ATIVIDADES = os.path.join(os.path.dirname(__file__), 'uploads', 'atividades')
+os.makedirs(UPLOAD_DIR_ATIVIDADES, exist_ok=True)
+
+
+@api_bp.route('/atividades/processar', methods=['POST'])
+def processar_atividades():
+    """Upload de PDF de atividades → parsing → retorna JSON para pré-visualização."""
+    if 'file' not in request.files:
+        return jsonify({"sucesso": False, "erro": "Nenhum arquivo enviado"}), 400
+
+    arquivo = request.files['file']
+    if not arquivo.filename or not arquivo.filename.lower().endswith('.pdf'):
+        return jsonify({"sucesso": False, "erro": "Apenas arquivos PDF são permitidos"}), 400
+
+    file_id = uuid.uuid4().hex[:12]
+    temp_path = os.path.join(UPLOAD_DIR_ATIVIDADES, f"{file_id}.pdf")
+    json_path = os.path.join(UPLOAD_DIR_ATIVIDADES, f"{file_id}.json")
+    debug_path = os.path.join(UPLOAD_DIR_ATIVIDADES, f"{file_id}_debug.json")
+
+    try:
+        arquivo.save(temp_path)
+
+        parser = ActivityParser(temp_path)
+        relatorio = parser.parse()
+        debug_info = parser.get_debug_info()
+
+        # Salva debug para análise
+        import json as json_lib
+        with open(debug_path, 'w', encoding='utf-8') as f:
+            json_lib.dump(debug_info, f, ensure_ascii=False, indent=2)
+
+        if relatorio.total_atividades == 0:
+            return jsonify({
+                "sucesso": False,
+                "erro": "Nenhuma atividade reconhecida no PDF. Verifique o formato.",
+                "debug": debug_info
+            }), 422
+
+        Exporter.to_json(relatorio, json_path)
+
+        return jsonify({
+            "sucesso": True,
+            "file_id": file_id,
+            "meta": {
+                "competencia": relatorio.competencia,
+                "periodo_inicio": relatorio.periodo_inicio.isoformat() if relatorio.periodo_inicio else None,
+                "periodo_fim": relatorio.periodo_fim.isoformat() if relatorio.periodo_fim else None,
+                "total_atividades": relatorio.total_atividades,
+                "total_horas": relatorio.total_horas,
+                "responsaveis": relatorio.responsaveis,
+                "categorias": relatorio.categorias,
+            },
+            "resumo_por_responsavel": relatorio.resumo_por_responsavel(),
+            "atividades": Exporter.to_list(relatorio),
+        }), 200
+
+    except FileNotFoundError as e:
+        return jsonify({"sucesso": False, "erro": str(e)}), 400
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({"sucesso": False, "erro": f"Erro ao processar PDF: {str(e)}"}), 500
+    finally:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+    
+@api_bp.route('/atividades/download/<file_id>', methods=['GET'])
+def baixar_atividades(file_id: str):
+    """Baixa o JSON gerado (para importar no Power BI)."""
+    # Sanitização: só permite hex
+    if not file_id.isalnum() or len(file_id) != 12:
+        return jsonify({"erro": "Identificador inválido"}), 400
+
+    json_path = os.path.join(UPLOAD_DIR_ATIVIDADES, f"{file_id}.json")
+    
+    # Debug: verifica se o arquivo existe
+    if not os.path.exists(json_path):
+        # Lista arquivos no diretório para debug
+        try:
+            arquivos = os.listdir(UPLOAD_DIR_ATIVIDADES)
+            return jsonify({
+                "erro": f"Arquivo não encontrado: {file_id}.json",
+                "arquivos_existentes": arquivos
+            }), 404
+        except Exception as e:
+            return jsonify({"erro": f"Arquivo não encontrado e erro ao listar: {str(e)}"}), 404
+
+    return send_file(
+        json_path,
+        mimetype='application/json',
+        as_attachment=True,
+        download_name=f"atividades_ti_{file_id}.json"
+    )

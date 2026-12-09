@@ -20,67 +20,130 @@
             <button class="btn btn-primary" @click="abrirModal()">
                 <i class="fas fa-plus-circle me-2"></i>Novo Ativo
             </button>
-                                          <button class="btn btn-danger flex-fill" @click="gerarPDF()" :disabled="ativosFiltrados.length === 0" title="Gerar PDF">
-                        <i class="fas fa-file-pdf"></i>
-                    </button>
         </div>
-        <div class="col-md-4 text-end">
-          
-        </div>
-
     </div>
 
-    <!-- Filtros Avançados -->
+    <!-- Sistema de Filtros Dinâmicos -->
     <div class="card mb-3">
         <div class="card-body">
-            <div class="row g-3">
-                <div class="col-md-3">
-                    <input type="text" class="form-control" placeholder="Buscar por código, patrimônio ou descrição..."
-                           x-model="filtroBusca" @input="filtrarAtivos()">
-                </div>
-                       <!-- ✅ Filtro de Usuário por texto (busca parcial) -->
-                <div class="col-md-2">
-                    <input type="text" class="form-control" placeholder="Buscar usuário..."
-                           x-model="filtroUsuario" @input="filtrarAtivos()">
-                </div>
-                <div class="col-md-2">
-                    <select class="form-select" x-model="filtroTipo" @change="filtrarAtivos()">
-                        <option value="">Todos os Tipos</option>
-                        <option value="hardware">Hardware</option>
-                        <option value="periferico">Periférico</option>
-                        <option value="rede">Rede</option>
-                        <option value="software">Software</option>
-                        <option value="mobiliario">Mobiliário</option>
-                        <option value="radio">Rádio/Walkie-Talkie</option>
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <select class="form-select" x-model="filtroStatus" @change="filtrarAtivos()">
-                        <option value="">Todos os Status</option>
-                        <option value="Em uso">Em uso</option>
-                        <option value="Devolvido">Devolvido</option>
-                        <option value="Desmobilizado">Desmobilizado</option>
-                        <option value="Em Estoque">Em Estoque</option>
-                        <option value="Com Defeito">Com Defeito</option>
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <select class="form-select" x-model="filtroProprietario" @change="filtrarAtivos()">
-                        <option value="">Todos os Proprietários</option>
-                        <template x-for="emp in empresas" :key="emp.id">
-                            <option :value="emp.nome" x-text="emp.nome"></option>
-                        </template>
-                    </select>
-                </div>
-         
-                <div class="col-md-1 d-flex flex-column gap-2">
-                    <button class="btn btn-outline-secondary flex-fill" @click="limparFiltros()" title="Limpar filtros">
-                        <i class="fas fa-xmark"></i>
-                    </button>
+            <!-- Filtros ativos (com badges coloridos) -->
+            <div class="row g-2 mb-3" x-show="filtros.length > 0">
+                <template x-for="(filtro, index) in filtros" :key="index">
+                    <div class="col-md-3">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text" 
+                                  :class="badgeClass(filtro.tipo)"
+                                  style="min-width: 110px; font-size: 0.75rem; font-weight: 600; color: red">
+                                <i :class="badgeIcon(filtro.tipo)" class="me-1"></i>
+                                <span x-text="filtro.tipo" ></span>
+                            </span>
+                            <input type="text" 
+                                   class="form-control" 
+                                   x-model="filtro.valor" 
+                                   @input="aplicarFiltros()"
+                                   :list="'list-' + filtro.tipo"
+                                   :placeholder="'Valor do ' + filtro.tipo">
+                            <button class="btn btn-outline-danger" @click="removerFiltro(index)" title="Remover filtro">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
+                </template>
+            </div>
 
+            <!-- Adicionar novo filtro -->
+            <div class="row g-2">
+                <div class="col-md-4">
+                    <select class="form-select form-select-sm" x-model="novoFiltroTipo">
+                        <option value="">+ Adicionar filtro...</option>
+                        <option value="codigo_ativo">🔢 Código</option>
+                        <option value="patrimonio">🏷️ Patrimônio</option>
+                        <option value="descricao">📝 Descrição</option>
+                        <option value="tipo_ativo">📦 Tipo</option>
+                        <option value="categoria">📂 Categoria</option>
+                        <option value="status">📊 Status</option>
+                        <option value="proprietario">🏢 Proprietário</option>
+                        <option value="usuario">👤 Usuário</option>
+                        <option value="local">📍 Local</option>
+                    </select>
+                </div>
+                <div class="col-md-2" x-show="novoFiltroTipo">
+                    <button class="btn btn-success btn-sm w-100" @click="adicionarFiltro()">
+                        <i class="fas fa-plus me-1"></i>Adicionar
+                    </button>
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-outline-secondary btn-sm w-100" @click="limparFiltros()">
+                        <i class="fas fa-eraser me-1"></i>Limpar todos
+                    </button>
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-danger btn-sm w-100" @click="gerarPDF()" :disabled="ativosFiltrados.length === 0">
+                        <i class="fas fa-file-pdf me-1"></i>PDF
+                    </button>
+                </div>
+                <div class="col-md-2">
+                    <button class="btn btn-outline-primary btn-sm w-100" @click="exportarCSV()" :disabled="ativosFiltrados.length === 0">
+                        <i class="fas fa-file-csv me-1"></i>CSV
+                    </button>
                 </div>
             </div>
         </div>
+    </div>
+
+    <!-- Datalists para autocomplete -->
+    <datalist id="list-tipo_ativo">
+        <option value="hardware">
+        <option value="periferico">
+        <option value="rede">
+        <option value="software">
+        <option value="mobiliario">
+        <option value="radio">
+    </datalist>
+    <datalist id="list-status">
+        <option value="Em uso">
+        <option value="Devolvido">
+        <option value="Desmobilizado">
+        <option value="Em Estoque">
+        <option value="Com Defeito">
+        <option value="Transferido">
+        <option value="Em Manutenção">
+    </datalist>
+    <datalist id="list-proprietario">
+        <template x-for="emp in empresas" :key="emp.id">
+            <option :value="emp.nome"></option>
+        </template>
+    </datalist>
+    <datalist id="list-usuario">
+        <template x-for="user in usuarios" :key="user.id">
+            <option :value="user.nome_completo"></option>
+        </template>
+    </datalist>
+    <datalist id="list-local">
+        <template x-for="loc in locais" :key="loc.id">
+            <option :value="loc.nome"></option>
+        </template>
+    </datalist>
+    <datalist id="list-categoria">
+        <option value="Notebook">
+        <option value="Monitor">
+        <option value="Smartphone">
+        <option value="Tablet">
+        <option value="Impressora">
+        <option value="Walkie-Talkie">
+        <option value="Desktop">
+        <option value="Mouse">
+        <option value="Teclado">
+        <option value="Headset">
+    </datalist>
+
+    <!-- Contador de resultados -->
+    <div class="alert alert-info py-2" x-show="ativosFiltrados.length !== ativos.length">
+        <i class="fas fa-filter me-2"></i>
+        Exibindo <strong x-text="ativosFiltrados.length"></strong> de <strong x-text="ativos.length"></strong> ativos
+        <span x-show="filtros.length > 0" class="ms-2">
+            (<span x-text="filtros.length"></span> filtro(s) ativo(s))
+        </span>
     </div>
 
     <!-- Tabela de Ativos -->
@@ -107,7 +170,7 @@
                                 <td colspan="9">
                                     <div class="empty-state">
                                         <i class="fas fa-inbox"></i>
-                                        <p>Nenhum ativo encontrado com os filtros atuais</p>
+                                        <p>Nenhum ativo encontrado</p>
                                     </div>
                                 </td>
                             </tr>
@@ -320,11 +383,9 @@ function gerenciarAtivos() {
         usuarios: [],
         locais: [],
 
-        filtroBusca: '',
-        filtroTipo: '',
-        filtroStatus: '',
-        filtroProprietario: '',
-        filtroUsuario: '',
+        // Sistema de filtros dinâmicos
+        filtros: [],
+        novoFiltroTipo: '',
 
         editandoId: null,
         salvando: false,
@@ -338,6 +399,38 @@ function gerenciarAtivos() {
         },
 
         atributos: { marca: '', modelo: '', imei: '', host_name: '' },
+
+        // ✅ MELHORIA 1: Cores dos badges por tipo de filtro
+        badgeClass(tipo) {
+            const classes = {
+                'codigo_ativo': 'bg-primary text-white',
+                'patrimonio': 'bg-secondary text-white',
+                'descricao': 'bg-dark text-white',
+                'tipo_ativo': 'bg-info text-white',
+                'categoria': 'bg-success text-white',
+                'status': 'bg-warning text-dark',
+                'proprietario': 'bg-danger text-white',
+                'usuario': 'bg-purple text-white',
+                'local': 'bg-teal text-white'
+            };
+            return classes[tipo] || 'bg-secondary text-white';
+        },
+
+        // ✅ MELHORIA 1: Ícones dos badges por tipo de filtro
+        badgeIcon(tipo) {
+            const icons = {
+                'codigo_ativo': 'fas fa-hashtag',
+                'patrimonio': 'fas fa-tag',
+                'descricao': 'fas fa-align-left',
+                'tipo_ativo': 'fas fa-box',
+                'categoria': 'fas fa-folder',
+                'status': 'fas fa-signal',
+                'proprietario': 'fas fa-building',
+                'usuario': 'fas fa-user',
+                'local': 'fas fa-map-marker-alt'
+            };
+            return icons[tipo] || 'fas fa-filter';
+        },
 
         async init() {
             await Promise.all([
@@ -407,44 +500,96 @@ function gerenciarAtivos() {
             } catch (error) { console.error('Erro locais:', error); }
         },
 
-        // ✅ Filtragem com busca por patrimônio e usuário (texto parcial)
-        filtrarAtivos() {
-            this.ativosFiltrados = this.ativos.filter(a => {
-                const busca = this.filtroBusca.toLowerCase();
-                const matchBusca = !this.filtroBusca ||
-                    a.codigo_ativo.toLowerCase().includes(busca) ||
-                    (a.patrimonio && a.patrimonio.toLowerCase().includes(busca)) ||
-                    (a.descricao && a.descricao.toLowerCase().includes(busca));
-                const matchTipo = !this.filtroTipo || a.tipo_ativo === this.filtroTipo;
-                const matchStatus = !this.filtroStatus || a.status === this.filtroStatus;
-                const matchProprietario = !this.filtroProprietario || a.proprietario_nome === this.filtroProprietario;
-                // ✅ Busca parcial no nome do usuário (case-insensitive)
-                const matchUsuario = !this.filtroUsuario ||
-                    (a.usuario_nome && a.usuario_nome.toLowerCase().includes(this.filtroUsuario.toLowerCase()));
-                return matchBusca && matchTipo && matchStatus && matchProprietario && matchUsuario;
+        // Adicionar novo filtro
+        adicionarFiltro() {
+            if (this.novoFiltroTipo) {
+                // Evita duplicar o mesmo tipo de filtro
+                const existe = this.filtros.some(f => f.tipo === this.novoFiltroTipo);
+                if (existe) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Filtro já existe',
+                        text: `Já existe um filtro de "${this.novoFiltroTipo}". Remova-o primeiro ou edite o valor existente.`,
+                        confirmButtonText: 'Entendi'
+                    });
+                    return;
+                }
+
+                this.filtros.push({
+                    tipo: this.novoFiltroTipo,
+                    valor: ''
+                });
+                this.novoFiltroTipo = '';
+            }
+        },
+
+        // Remover filtro específico
+        removerFiltro(index) {
+            this.filtros.splice(index, 1);
+            this.aplicarFiltros();
+        },
+
+        // Limpar todos os filtros
+        limparFiltros() {
+            this.filtros = [];
+            this.ativosFiltrados = this.ativos;
+        },
+
+        // Aplicar todos os filtros ativos
+        aplicarFiltros() {
+            this.ativosFiltrados = this.ativos.filter(ativo => {
+                return this.filtros.every(filtro => {
+                    const valor = filtro.valor.toLowerCase();
+                    if (!valor) return true; // Filtro vazio = não filtra
+
+                    switch (filtro.tipo) {
+                        case 'codigo_ativo':
+                            return ativo.codigo_ativo && ativo.codigo_ativo.toLowerCase().includes(valor);
+                        case 'patrimonio':
+                            return ativo.patrimonio && ativo.patrimonio.toLowerCase().includes(valor);
+                        case 'descricao':
+                            return ativo.descricao && ativo.descricao.toLowerCase().includes(valor);
+                        case 'tipo_ativo':
+                            return ativo.tipo_ativo && ativo.tipo_ativo.toLowerCase().includes(valor);
+                        case 'categoria':
+                            return ativo.categoria && ativo.categoria.toLowerCase().includes(valor);
+                        case 'status':
+                            return ativo.status && ativo.status.toLowerCase().includes(valor);
+                        case 'proprietario':
+                            return ativo.proprietario_nome && ativo.proprietario_nome.toLowerCase().includes(valor);
+                        case 'usuario':
+                            return ativo.usuario_nome && ativo.usuario_nome.toLowerCase().includes(valor);
+                        case 'local':
+                            return ativo.local_nome && ativo.local_nome.toLowerCase().includes(valor);
+                        default:
+                            return true;
+                    }
+                });
             });
         },
 
-        limparFiltros() {
-            this.filtroBusca = '';
-            this.filtroTipo = '';
-            this.filtroStatus = '';
-            this.filtroProprietario = '';
-            this.filtroUsuario = '';
-            this.filtrarAtivos();
-        },
-
+        // Gerar PDF com filtros aplicados
         gerarPDF() {
             const params = new URLSearchParams();
-            if (this.filtroBusca) params.append('codigo_ativo', this.filtroBusca);
-            if (this.filtroTipo) params.append('tipo_ativo', this.filtroTipo);
-            if (this.filtroStatus) params.append('status', this.filtroStatus);
-            if (this.filtroProprietario) params.append('proprietario', this.filtroProprietario);
-            if (this.filtroUsuario) params.append('usuario', this.filtroUsuario);
+            this.filtros.forEach(f => {
+                if (f.valor) params.append(f.tipo, f.valor);
+            });
             const queryString = params.toString();
             const url = `/api/ativos/relatorio-pdf${queryString ? '?' + queryString : ''}`;
             window.open(url, '_blank');
             Toast.fire({ icon: 'info', title: `Gerando PDF com ${this.ativosFiltrados.length} ativo(s)...` });
+        },
+
+        // ✅ NOVO: Exportar CSV com filtros aplicados
+        exportarCSV() {
+            const params = new URLSearchParams();
+            this.filtros.forEach(f => {
+                if (f.valor) params.append(f.tipo, f.valor);
+            });
+            const queryString = params.toString();
+            const url = `/api/ativos/exportar${queryString ? '?' + queryString : ''}`;
+            window.location.href = url;
+            Toast.fire({ icon: 'success', title: `Exportando ${this.ativosFiltrados.length} ativo(s)...` });
         },
 
         abrirModal() {
@@ -559,7 +704,7 @@ function gerenciarAtivos() {
                     Toast.fire({ icon: 'success', title: data.mensagem });
                     this.fecharModal();
                     await this.carregarAtivos();
-                    this.filtrarAtivos();
+                    this.aplicarFiltros();
                 } else {
                     Swal.fire('Erro', data.erro || 'Falha ao salvar ativo', 'error');
                 }
@@ -589,7 +734,7 @@ function gerenciarAtivos() {
                         if (response.ok) {
                             Toast.fire({ icon: 'success', title: data.mensagem });
                             await this.carregarAtivos();
-                            this.filtrarAtivos();
+                            this.aplicarFiltros();
                         } else {
                             Swal.fire('Erro', data.erro || 'Falha ao excluir', 'error');
                         }

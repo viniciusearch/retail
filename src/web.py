@@ -377,3 +377,9 @@ def gerenciar_perfis_cargo():
 def gerenciar_programas():
     """Página de gerenciamento de programas/softwares"""
     return render_template('gerenciar_programas.html')
+
+@web_bp.route('/atividades')
+@login_required_wrapper
+def gerenciar_atividades():
+    """Página de processamento de relatórios de atividades (PDF → JSON)."""
+    return render_template('gerenciar_atividades.html')
