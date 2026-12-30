@@ -568,29 +568,64 @@ function gerenciarAtivos() {
             });
         },
 
-        // Gerar PDF com filtros aplicados
-        gerarPDF() {
-            const params = new URLSearchParams();
-            this.filtros.forEach(f => {
-                if (f.valor) params.append(f.tipo, f.valor);
-            });
-            const queryString = params.toString();
-            const url = `/api/ativos/relatorio-pdf${queryString ? '?' + queryString : ''}`;
-            window.open(url, '_blank');
-            Toast.fire({ icon: 'info', title: `Gerando PDF com ${this.ativosFiltrados.length} ativo(s)...` });
-        },
+// Gerar PDF com filtros aplicados (CORRIGIDO)
+gerarPDF() {
+    const params = new URLSearchParams();
+    
+    this.filtros.forEach(f => {
+        if (!f.valor) return;
+        
+        // Mapeamento frontend → backend
+        const mapa = {
+            'codigo_ativo': 'codigo_ativo',
+            'patrimonio': 'codigo_ativo',      // busca no código ou patrimônio
+            'descricao': 'descricao',
+            'tipo_ativo': 'tipo_ativo',
+            'categoria': 'categoria',
+            'status': 'status',
+            'proprietario': 'proprietario',
+            'usuario': 'usuario',
+            'local': 'local_nome'              // ✅ NOVO: filtro por nome do local
+        };
+        
+        const chaveBackend = mapa[f.tipo] || f.tipo;
+        params.append(chaveBackend, f.valor);
+    });
+    
+    const queryString = params.toString();
+    const url = `/api/ativos/relatorio-pdf${queryString ? '?' + queryString : ''}`;
+    window.open(url, '_blank');
+    Toast.fire({ icon: 'info', title: `Gerando PDF com ${this.ativosFiltrados.length} ativo(s)...` });
+},
 
-        // ✅ NOVO: Exportar CSV com filtros aplicados
-        exportarCSV() {
-            const params = new URLSearchParams();
-            this.filtros.forEach(f => {
-                if (f.valor) params.append(f.tipo, f.valor);
-            });
-            const queryString = params.toString();
-            const url = `/api/ativos/exportar${queryString ? '?' + queryString : ''}`;
-            window.location.href = url;
-            Toast.fire({ icon: 'success', title: `Exportando ${this.ativosFiltrados.length} ativo(s)...` });
-        },
+// Exportar CSV com filtros aplicados (CORRIGIDO)
+exportarCSV() {
+    const params = new URLSearchParams();
+    
+    this.filtros.forEach(f => {
+        if (!f.valor) return;
+        
+        const mapa = {
+            'codigo_ativo': 'codigo_ativo',
+            'patrimonio': 'codigo_ativo',
+            'descricao': 'descricao',
+            'tipo_ativo': 'tipo_ativo',
+            'categoria': 'categoria',
+            'status': 'status',
+            'proprietario': 'proprietario',
+            'usuario': 'usuario',
+            'local': 'local_nome'
+        };
+        
+        const chaveBackend = mapa[f.tipo] || f.tipo;
+        params.append(chaveBackend, f.valor);
+    });
+    
+    const queryString = params.toString();
+    const url = `/api/ativos/exportar${queryString ? '?' + queryString : ''}`;
+    window.location.href = url;
+    Toast.fire({ icon: 'success', title: `Exportando ${this.ativosFiltrados.length} ativo(s)...` });
+},
 
         abrirModal() {
             this.editandoId = null;

@@ -1,4 +1,4 @@
-# src/routes.py - VERSÃO FINAL CONSOLIDADA (v2.4)
+# src/routes.py - VERSÃO FINAL CONSOLIDADA (v2.5)
 import sqlite3
 import csv
 import io
@@ -820,14 +820,14 @@ def buscar_solicitacoes_api():
 @api_bp.route('/ativos/exportar', methods=['GET'])
 def exportar_ativos():
     try:
-        filtros = {k: request.args.get(k, '').strip() for k in ['tipo_ativo', 'categoria', 'status', 'ambiente_local', 'predio', 'setor_local'] if request.args.get(k)}
+        filtros = {k: request.args.get(k, '').strip() for k in ['tipo_ativo', 'categoria', 'status', 'ambiente_local', 'predio', 'setor_local', 'local_nome'] if request.args.get(k)}
         resultados = buscar_ativos(filtros)
         if not resultados:
             return jsonify({'sucesso': False, 'erro': 'Nenhum ativo encontrado'}), 404
         output = StringIO()
         writer = csv.writer(output)
         cabecalho = ['codigo_ativo', 'tipo_ativo', 'categoria', 'descricao', 'status',
-                     'proprietario_nome', 'usuario_nome', 'local_nome', 'projeto']
+                     'proprietario_nome', 'usuario_nome', 'local_nome', 'projeto', 'local_nome']
         writer.writerow(cabecalho)
         for row in resultados:
             writer.writerow([str(row.get(c, '')) if row.get(c) is not None else '' for c in cabecalho])
@@ -842,7 +842,7 @@ def gerar_relatorio_pdf():
     try:
         filtros = {}
         campos_filtro = ['tipo_ativo', 'categoria', 'status', 'codigo_ativo', 'descricao',
-                         'ambiente_local', 'predio', 'setor_local', 'proprietario', 'usuario']
+                         'ambiente_local', 'predio', 'setor_local', 'proprietario', 'usuario', 'local_nome', 'projeto']
         for campo in campos_filtro:
             valor = request.args.get(campo)
             if valor:
@@ -862,6 +862,8 @@ def gerar_relatorio_pdf():
             filtros_legiveis['Proprietário'] = filtros['proprietario']
         if filtros.get('codigo_ativo'):
             filtros_legiveis['Código'] = filtros['codigo_ativo']
+        if filtros.get('local_nome'):
+            filtros_legiveis['Local'] = filtros['local_nome']
         pdf_bytes = gerar_pdf_ativos([dict(row) for row in resultados], filtros_aplicados=filtros_legiveis)
         filename = f'relatorio_ativos_{datetime.now().strftime("%Y%m%d_%H%M%S")}.pdf'
         return send_file(io.BytesIO(pdf_bytes), mimetype='application/pdf', as_attachment=True, download_name=filename)
@@ -991,7 +993,7 @@ def login_api():
 
 
 # ============================================================================
-# 11. DASHBOARD
+# 11. DASHBOARD (CORRIGIDO)
 # ============================================================================
 
 @api_bp.route('/dashboard', methods=['GET'])
@@ -1093,7 +1095,7 @@ def dashboard_data():
 
 
 # ============================================================================
-# 12. DETALHES DE LOCAIS (Accordion)
+# 12. DETALHES DE LOCAIS
 # ============================================================================
 
 @api_bp.route('/dashboard/locais-detalhes', methods=['GET'])
@@ -1235,7 +1237,7 @@ def detalhes_local(local_id):
 
 
 # ============================================================================
-# 13. SETORES E LOCAIS (Tabela Dashboard)
+# 13. SETORES E LOCAIS (CORRIGIDO)
 # ============================================================================
 
 @api_bp.route('/dashboard/setores-locais', methods=['GET'])
@@ -1292,7 +1294,7 @@ def dashboard_setores_locais():
 
 
 # ============================================================================
-# 14. PROPRIETÁRIOS E ATIVOS (drill-down)
+# 14. PROPRIETÁRIOS E ATIVOS
 # ============================================================================
 
 @api_bp.route('/dashboard/proprietarios-detalhes', methods=['GET'])
@@ -1366,7 +1368,7 @@ def dashboard_proprietarios_detalhes():
 
 
 # ============================================================================
-# 15. ATIVIDADES DE TI (Parser de PDF - Standalone)
+# 15. ATIVIDADES DE TI (Parser de PDF)
 # ============================================================================
 
 UPLOAD_DIR_ATIVIDADES = os.path.join(os.path.dirname(__file__), 'uploads', 'atividades')
@@ -1375,10 +1377,8 @@ os.makedirs(UPLOAD_DIR_ATIVIDADES, exist_ok=True)
 
 @api_bp.route('/atividades/processar', methods=['POST'])
 def processar_atividades():
-    """Upload de PDF de atividades → parsing → retorna JSON para pré-visualização."""
     if 'file' not in request.files:
         return jsonify({"sucesso": False, "erro": "Nenhum arquivo enviado"}), 400
-
     arquivo = request.files['file']
     if not arquivo.filename or not arquivo.filename.lower().endswith('.pdf'):
         return jsonify({"sucesso": False, "erro": "Apenas arquivos PDF são permitidos"}), 400
@@ -1390,12 +1390,10 @@ def processar_atividades():
 
     try:
         arquivo.save(temp_path)
-
         parser = ActivityParser(temp_path)
         relatorio = parser.parse()
         debug_info = parser.get_debug_info()
 
-        # Salva debug para análise
         import json as json_lib
         with open(debug_path, 'w', encoding='utf-8') as f:
             json_lib.dump(debug_info, f, ensure_ascii=False, indent=2)
@@ -1403,7 +1401,7 @@ def processar_atividades():
         if relatorio.total_atividades == 0:
             return jsonify({
                 "sucesso": False,
-                "erro": "Nenhuma atividade reconhecida no PDF. Verifique o formato.",
+                "erro": "Nenhuma atividade reconhecida no PDF.",
                 "debug": debug_info
             }), 422
 
@@ -1434,27 +1432,16 @@ def processar_atividades():
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
-    
+
+
 @api_bp.route('/atividades/download/<file_id>', methods=['GET'])
 def baixar_atividades(file_id: str):
-    """Baixa o JSON gerado (para importar no Power BI)."""
-    # Sanitização: só permite hex
     if not file_id.isalnum() or len(file_id) != 12:
         return jsonify({"erro": "Identificador inválido"}), 400
 
     json_path = os.path.join(UPLOAD_DIR_ATIVIDADES, f"{file_id}.json")
-    
-    # Debug: verifica se o arquivo existe
     if not os.path.exists(json_path):
-        # Lista arquivos no diretório para debug
-        try:
-            arquivos = os.listdir(UPLOAD_DIR_ATIVIDADES)
-            return jsonify({
-                "erro": f"Arquivo não encontrado: {file_id}.json",
-                "arquivos_existentes": arquivos
-            }), 404
-        except Exception as e:
-            return jsonify({"erro": f"Arquivo não encontrado e erro ao listar: {str(e)}"}), 404
+        return jsonify({"erro": "Arquivo não encontrado ou expirado"}), 404
 
     return send_file(
         json_path,
@@ -1462,3 +1449,968 @@ def baixar_atividades(file_id: str):
         as_attachment=True,
         download_name=f"atividades_ti_{file_id}.json"
     )
+
+
+@api_bp.route('/atividades/limpar', methods=['POST'])
+def limpar_atividades():
+    try:
+        removidos = 0
+        for f in os.listdir(UPLOAD_DIR_ATIVIDADES):
+            if f.endswith('.json') or f.endswith('.pdf'):
+                os.remove(os.path.join(UPLOAD_DIR_ATIVIDADES, f))
+                removidos += 1
+        return jsonify({"sucesso": True, "removidos": removidos}), 200
+    except Exception as e:
+        return jsonify({"sucesso": False, "erro": str(e)}), 500
+
+
+# ============================================================================
+# 16. SHAREPOINT (Sites, Pastas, Perfis e Conformidade)
+# ============================================================================
+
+# ── SITES ──────────────────────────────────────────────────────────────────
+
+@api_bp.route('/sharepoint/sites', methods=['GET'])
+def listar_sites_sharepoint():
+    try:
+        if request.args.get('dropdown') == 'true':
+            with get_db_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute("SELECT id, nome FROM sharepoint_sites WHERE ativo = 1 ORDER BY nome")
+                return jsonify([dict(r) for r in cursor.fetchall()])
+        filtros = {}
+        if request.args.get('nome'):
+            filtros['nome'] = request.args.get('nome')
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            query = "SELECT * FROM sharepoint_sites WHERE ativo = 1"
+            params = []
+            if filtros.get('nome'):
+                query += " AND nome LIKE ?"
+                params.append(f"%{filtros['nome']}%")
+            query += " ORDER BY nome"
+            cursor.execute(query, params)
+            return jsonify([dict(r) for r in cursor.fetchall()])
+    except Exception as e:
+        return jsonify({"erro": f"Erro ao buscar sites: {str(e)}"}), 500
+
+
+@api_bp.route('/sharepoint/sites', methods=['POST'])
+def criar_site_sharepoint_api():
+    dados = request.get_json()
+    if not dados or not dados.get('nome'):
+        return jsonify({"erro": "Campo 'nome' é obrigatório"}), 400
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                INSERT INTO sharepoint_sites (nome, url, descricao)
+                VALUES (?, ?, ?)
+            """, (dados['nome'], dados.get('url'), dados.get('descricao')))
+            conn.commit()
+            site_id = cursor.lastrowid
+        return jsonify({"mensagem": "Site criado", "id": site_id}), 201
+    except sqlite3.IntegrityError:
+        return jsonify({"erro": "Site com este nome já existe"}), 409
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+@api_bp.route('/sharepoint/sites/<int:site_id>', methods=['PUT'])
+def atualizar_site_sharepoint_api(site_id):
+    dados = request.get_json()
+    if not dados:
+        return jsonify({"erro": "Corpo JSON vazio"}), 400
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            campos = []
+            params = []
+            for campo in ['nome', 'url', 'descricao', 'ativo']:
+                if campo in dados:
+                    campos.append(f"{campo} = ?")
+                    params.append(dados[campo])
+            if not campos:
+                return jsonify({"erro": "Nenhum campo para atualizar"}), 400
+            params.append(site_id)
+            cursor.execute(
+                f"UPDATE sharepoint_sites SET {', '.join(campos)} WHERE id = ?",
+                params
+            )
+            conn.commit()
+            return jsonify({"mensagem": "Site atualizado"}), 200
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+@api_bp.route('/sharepoint/sites/<int:site_id>', methods=['DELETE'])
+def excluir_site_sharepoint_api(site_id):
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("UPDATE sharepoint_sites SET ativo = 0 WHERE id = ?", (site_id,))
+            conn.commit()
+            return jsonify({"mensagem": "Site desativado"}), 200
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+# ── PASTAS ─────────────────────────────────────────────────────────────────
+
+@api_bp.route('/sharepoint/pastas', methods=['GET'])
+def listar_pastas_sharepoint():
+    try:
+        site_id = request.args.get('site_id', type=int)
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            query = """
+                SELECT p.*, s.nome as site_nome
+                FROM sharepoint_pastas p
+                JOIN sharepoint_sites s ON p.site_id = s.id
+                WHERE p.ativo = 1
+            """
+            params = []
+            if site_id:
+                query += " AND p.site_id = ?"
+                params.append(site_id)
+            query += " ORDER BY s.nome, p.nivel, p.nome"
+            cursor.execute(query, params)
+            return jsonify([dict(r) for r in cursor.fetchall()])
+    except Exception as e:
+        return jsonify({"erro": f"Erro ao buscar pastas: {str(e)}"}), 500
+
+
+@api_bp.route('/sharepoint/pastas', methods=['POST'])
+def criar_pasta_sharepoint_api():
+    dados = request.get_json()
+    if not dados or not dados.get('site_id') or not dados.get('nome'):
+        return jsonify({"erro": "Campos 'site_id' e 'nome' são obrigatórios"}), 400
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            nivel = 0
+            caminho = dados['nome']
+            if dados.get('parent_id'):
+                cursor.execute("SELECT nivel, caminho FROM sharepoint_pastas WHERE id = ?",
+                              (dados['parent_id'],))
+                pai = cursor.fetchone()
+                if pai:
+                    nivel = pai['nivel'] + 1
+                    caminho = f"{pai['caminho']}/{dados['nome']}"
+            cursor.execute("""
+                INSERT INTO sharepoint_pastas
+                (site_id, parent_id, nome, caminho, tipo, nivel, descricao)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (
+                dados['site_id'],
+                dados.get('parent_id'),
+                dados['nome'],
+                caminho,
+                dados.get('tipo', 'pasta'),
+                nivel,
+                dados.get('descricao')
+            ))
+            conn.commit()
+            pasta_id = cursor.lastrowid
+        return jsonify({"mensagem": "Pasta criada", "id": pasta_id}), 201
+    except sqlite3.IntegrityError:
+        return jsonify({"erro": "Pasta com este nome já existe neste nível"}), 409
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+@api_bp.route('/sharepoint/pastas/<int:pasta_id>', methods=['PUT'])
+def atualizar_pasta_sharepoint_api(pasta_id):
+    dados = request.get_json()
+    if not dados:
+        return jsonify({"erro": "Corpo vazio"}), 400
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            campos = []
+            params = []
+            for campo in ['nome', 'tipo', 'descricao', 'ativo']:
+                if campo in dados:
+                    campos.append(f"{campo} = ?")
+                    params.append(dados[campo])
+            if not campos:
+                return jsonify({"erro": "Nenhum campo para atualizar"}), 400
+            params.append(pasta_id)
+            cursor.execute(
+                f"UPDATE sharepoint_pastas SET {', '.join(campos)} WHERE id = ?",
+                params
+            )
+            conn.commit()
+            return jsonify({"mensagem": "Pasta atualizada"}), 200
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+@api_bp.route('/sharepoint/pastas/<int:pasta_id>', methods=['DELETE'])
+def excluir_pasta_sharepoint_api(pasta_id):
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM sharepoint_pastas WHERE id = ?", (pasta_id,))
+            conn.commit()
+            return jsonify({"mensagem": "Pasta e subpastas excluídas"}), 200
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+@api_bp.route('/sharepoint/pastas/importar', methods=['POST'])
+def importar_pastas_sharepoint():
+    dados = request.get_json()
+    if not dados or not dados.get('site_id') or not dados.get('caminhos'):
+        return jsonify({"erro": "Campos 'site_id' e 'caminhos' obrigatórios"}), 400
+    try:
+        resultado = {"criadas": 0, "existentes": 0, "erros": []}
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT id, caminho FROM sharepoint_pastas WHERE site_id = ?",
+                (dados['site_id'],)
+            )
+            cache = {r['caminho']: r['id'] for r in cursor.fetchall()}
+
+            for linha_num, linha in enumerate(dados['caminhos'], start=1):
+                try:
+                    caminho = linha.strip().strip('/')
+                    if not caminho:
+                        continue
+                    partes = [p.strip() for p in caminho.split('/') if p.strip()]
+                    if not partes:
+                        continue
+                    parent_id = None
+                    caminho_atual = ""
+                    for parte in partes:
+                        caminho_atual = f"{caminho_atual}/{parte}" if caminho_atual else parte
+                        if caminho_atual in cache:
+                            parent_id = cache[caminho_atual]
+                            resultado["existentes"] += 1
+                            continue
+                        nivel = len(caminho_atual.split('/')) - 1
+                        cursor.execute("""
+                            INSERT INTO sharepoint_pastas
+                            (site_id, parent_id, nome, caminho, tipo, nivel)
+                            VALUES (?, ?, ?, ?, 'pasta', ?)
+                        """, (dados['site_id'], parent_id, parte, caminho_atual, nivel))
+                        novo_id = cursor.lastrowid
+                        cache[caminho_atual] = novo_id
+                        parent_id = novo_id
+                        resultado["criadas"] += 1
+                except Exception as e:
+                    resultado["erros"].append(f"Linha {linha_num}: {str(e)}")
+            conn.commit()
+        return jsonify({
+            "mensagem": f"Importação concluída: {resultado['criadas']} criadas, {resultado['existentes']} existentes",
+            "resultado": resultado
+        }), 200
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+# ── PERFIL DE CARGO (SharePoint) ───────────────────────────────────────────
+
+@api_bp.route('/sharepoint/perfil-cargo/<int:cargo_id>', methods=['GET'])
+def obter_perfil_cargo_sharepoint(cargo_id):
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT csp.*, p.nome, p.caminho, p.tipo, p.nivel,
+                       s.nome as site_nome, s.id as site_id
+                FROM cargo_sharepoint_pastas csp
+                JOIN sharepoint_pastas p ON csp.pasta_id = p.id
+                JOIN sharepoint_sites s ON p.site_id = s.id
+                WHERE csp.cargo_id = ? AND p.ativo = 1
+                ORDER BY s.nome, p.caminho
+            """, (cargo_id,))
+            pastas_do_cargo = [dict(r) for r in cursor.fetchall()]
+
+            cursor.execute("""
+                SELECT p.id, p.nome, p.caminho, p.nivel, s.nome as site_nome
+                FROM sharepoint_pastas p
+                JOIN sharepoint_sites s ON p.site_id = s.id
+                WHERE p.ativo = 1
+                ORDER BY s.nome, p.caminho
+            """)
+            todas_pastas = [dict(r) for r in cursor.fetchall()]
+
+        return jsonify({
+            "pastas_do_cargo": pastas_do_cargo,
+            "todas_pastas": todas_pastas
+        })
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+@api_bp.route('/sharepoint/perfil-cargo/<int:cargo_id>', methods=['PUT'])
+def salvar_perfil_cargo_sharepoint_api(cargo_id):
+    dados = request.get_json()
+    if not dados or 'pastas' not in dados:
+        return jsonify({"erro": "Campo 'pastas' obrigatório"}), 400
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT id FROM cargos WHERE id = ?", (cargo_id,))
+            if not cursor.fetchone():
+                return jsonify({"erro": "Cargo não encontrado"}), 404
+            cursor.execute("DELETE FROM cargo_sharepoint_pastas WHERE cargo_id = ?", (cargo_id,))
+            for pasta in dados['pastas']:
+                pasta_id = pasta.get('pasta_id')
+                nivel = pasta.get('nivel_acesso', 'leitura')
+                obrigatorio = 1 if pasta.get('obrigatorio', True) else 0
+                if pasta_id:
+                    cursor.execute("""
+                        INSERT INTO cargo_sharepoint_pastas
+                        (cargo_id, pasta_id, nivel_acesso, obrigatorio)
+                        VALUES (?, ?, ?, ?)
+                    """, (cargo_id, pasta_id, nivel, obrigatorio))
+            conn.commit()
+        return jsonify({"mensagem": "Perfil de cargo atualizado"}), 200
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+# ── ACESSO DO USUÁRIO ──────────────────────────────────────────────────────
+
+@api_bp.route('/sharepoint/acessos-usuario/<int:usuario_id>', methods=['GET'])
+def obter_acessos_usuario_sharepoint(usuario_id):
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT usp.*, p.nome, p.caminho, p.tipo, p.nivel,
+                       s.nome as site_nome
+                FROM usuario_sharepoint_pastas usp
+                JOIN sharepoint_pastas p ON usp.pasta_id = p.id
+                JOIN sharepoint_sites s ON p.site_id = s.id
+                WHERE usp.usuario_id = ? AND usp.status = 'ativo'
+                ORDER BY s.nome, p.caminho
+            """, (usuario_id,))
+            acessos = [dict(r) for r in cursor.fetchall()]
+
+            # Calcula conformidade
+            cursor.execute("SELECT cargo_id FROM usuarios WHERE id = ?", (usuario_id,))
+            usuario = cursor.fetchone()
+            conformidade = {
+                "tem_cargo": bool(usuario and usuario['cargo_id']),
+                "total_obrigatorias": 0, "tem": 0, "faltam": 0, "percentual": 0, "detalhes": []
+            }
+            if usuario and usuario['cargo_id']:
+                cursor.execute("""
+                    SELECT p.id, p.nome, p.caminho, s.nome as site_nome, csp.nivel_acesso
+                    FROM cargo_sharepoint_pastas csp
+                    JOIN sharepoint_pastas p ON csp.pasta_id = p.id
+                    JOIN sharepoint_sites s ON p.site_id = s.id
+                    WHERE csp.cargo_id = ? AND csp.obrigatorio = 1 AND p.ativo = 1
+                """, (usuario['cargo_id'],))
+                obrigatorias = [dict(r) for r in cursor.fetchall()]
+
+                tem = {r['pasta_id']: r['nivel_acesso'] for r in acessos}
+                detalhes = []
+                tem_count = 0
+                for pasta in obrigatorias:
+                    esta = pasta['id'] in tem
+                    if esta:
+                        tem_count += 1
+                    detalhes.append({
+                        "pasta_id": pasta['id'],
+                        "nome": pasta['nome'],
+                        "caminho": pasta['caminho'],
+                        "site": pasta['site_nome'],
+                        "nivel_esperado": pasta['nivel_acesso'],
+                        "tem_acesso": esta,
+                        "nivel_atual": tem.get(pasta['id'])
+                    })
+                total = len(obrigatorias)
+                percentual = round((tem_count / total) * 100, 1) if total > 0 else 0
+                conformidade.update({
+                    "total_obrigatorias": total,
+                    "tem": tem_count,
+                    "faltam": total - tem_count,
+                    "percentual": percentual,
+                    "detalhes": detalhes
+                })
+
+        return jsonify({"acessos": acessos, "conformidade": conformidade})
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+@api_bp.route('/sharepoint/acessos-usuario/<int:usuario_id>', methods=['PUT'])
+def salvar_acessos_usuario_sharepoint_api(usuario_id):
+    dados = request.get_json()
+    if not dados or 'pastas' not in dados:
+        return jsonify({"erro": "Campo 'pastas' obrigatório"}), 400
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT id FROM usuarios WHERE id = ?", (usuario_id,))
+            if not cursor.fetchone():
+                return jsonify({"erro": "Usuário não encontrado"}), 404
+            cursor.execute("DELETE FROM usuario_sharepoint_pastas WHERE usuario_id = ?", (usuario_id,))
+            for pasta in dados['pastas']:
+                pasta_id = pasta.get('pasta_id')
+                nivel = pasta.get('nivel_acesso', 'leitura')
+                if pasta_id:
+                    cursor.execute("""
+                        INSERT INTO usuario_sharepoint_pastas
+                        (usuario_id, pasta_id, nivel_acesso, data_validacao)
+                        VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+                    """, (usuario_id, pasta_id, nivel))
+            conn.commit()
+        return jsonify({"mensagem": "Acessos atualizados"}), 200
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+# ── CONFORMIDADE GLOBAL ────────────────────────────────────────────────────
+
+@api_bp.route('/sharepoint/conformidade', methods=['GET'])
+def conformidade_sharepoint_global():
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT u.id, u.nome_completo, c.nome as cargo_nome
+                FROM usuarios u
+                JOIN cargos c ON u.cargo_id = c.id
+                WHERE u.status = 'Ativo'
+                ORDER BY c.nome, u.nome_completo
+            """)
+            usuarios = [dict(r) for r in cursor.fetchall()]
+
+            resultado = []
+            for usuario in usuarios:
+                cursor.execute("""
+                    SELECT COUNT(*) as total FROM cargo_sharepoint_pastas csp
+                    JOIN sharepoint_pastas p ON csp.pasta_id = p.id
+                    WHERE csp.cargo_id = ? AND csp.obrigatorio = 1 AND p.ativo = 1
+                """, (usuario['id'],))
+                total_obr = cursor.fetchone()['total']
+
+                cursor.execute("""
+                    SELECT COUNT(DISTINCT usp.pasta_id) as tem
+                    FROM usuario_sharepoint_pastas usp
+                    JOIN cargo_sharepoint_pastas csp ON usp.pasta_id = csp.pasta_id
+                    WHERE usp.usuario_id = ? AND usp.status = 'ativo' AND csp.cargo_id = ? AND csp.obrigatorio = 1
+                """, (usuario['id'], usuario['id']))
+                tem = cursor.fetchone()['tem']
+
+                percentual = round((tem / total_obr) * 100, 1) if total_obr > 0 else 0
+                resultado.append({
+                    "usuario_id": usuario['id'],
+                    "nome": usuario['nome_completo'],
+                    "cargo": usuario['cargo_nome'],
+                    "total_obrigatorias": total_obr,
+                    "tem": tem,
+                    "faltam": total_obr - tem,
+                    "percentual": percentual
+                })
+
+            total_usuarios = len(resultado)
+            conformes = sum(1 for r in resultado if r['percentual'] == 100)
+            parcialmente = sum(1 for r in resultado if 0 < r['percentual'] < 100)
+            nao_conformes = sum(1 for r in resultado if r['percentual'] == 0)
+            media = round(sum(r['percentual'] for r in resultado) / total_usuarios, 1) if total_usuarios else 0
+
+        return jsonify({
+            "estatisticas": {
+                "total_usuarios": total_usuarios,
+                "conformes": conformes,
+                "parcialmente_conformes": parcialmente,
+                "nao_conformes": nao_conformes,
+                "media_percentual": media
+            },
+            "usuarios": resultado
+        })
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+# ============================================================================
+# 17. CHAMADOS / HELPDESK
+# ============================================================================
+
+# ── CHAMADOS ───────────────────────────────────────────────────────────────
+
+@api_bp.route('/chamados', methods=['GET'])
+def listar_chamados():
+    try:
+        filtros = {}
+        if request.args.get('status'):
+            filtros['status'] = request.args.get('status')
+        if request.args.get('categoria'):
+            filtros['categoria'] = request.args.get('categoria')
+        if request.args.get('prioridade'):
+            filtros['prioridade'] = request.args.get('prioridade')
+        if request.args.get('usuario_id'):
+            filtros['usuario_id'] = int(request.args.get('usuario_id'))
+        if request.args.get('tecnico_id'):
+            filtros['tecnico_id'] = int(request.args.get('tecnico_id'))
+
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            query = """
+                SELECT ch.*,
+                       u1.nome_completo as solicitante_nome,
+                       u2.nome_completo as tecnico_nome,
+                       a.codigo_ativo, a.descricao as ativo_descricao,
+                       l.nome as local_nome
+                FROM chamados ch
+                LEFT JOIN usuarios u1 ON ch.usuario_id = u1.id
+                LEFT JOIN usuarios u2 ON ch.tecnico_id = u2.id
+                LEFT JOIN ativos a ON ch.ativo_id = a.id
+                LEFT JOIN locais l ON ch.local_id = l.id
+                WHERE 1=1
+            """
+            params = []
+            if filtros.get('status'):
+                query += " AND ch.status = ?"
+                params.append(filtros['status'])
+            if filtros.get('categoria'):
+                query += " AND ch.categoria = ?"
+                params.append(filtros['categoria'])
+            if filtros.get('prioridade'):
+                query += " AND ch.prioridade = ?"
+                params.append(filtros['prioridade'])
+            if filtros.get('usuario_id'):
+                query += " AND ch.usuario_id = ?"
+                params.append(filtros['usuario_id'])
+            if filtros.get('tecnico_id'):
+                query += " AND ch.tecnico_id = ?"
+                params.append(filtros['tecnico_id'])
+            query += " ORDER BY ch.data_abertura DESC"
+            cursor.execute(query, params)
+            return jsonify([dict(r) for r in cursor.fetchall()])
+    except Exception as e:
+        return jsonify({"erro": f"Erro ao buscar chamados: {str(e)}"}), 500
+
+
+@api_bp.route('/chamados/<int:chamado_id>', methods=['GET'])
+def obter_chamado(chamado_id):
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT ch.*,
+                       u1.nome_completo as solicitante_nome,
+                       u2.nome_completo as tecnico_nome,
+                       a.codigo_ativo, a.descricao as ativo_descricao,
+                       l.nome as local_nome
+                FROM chamados ch
+                LEFT JOIN usuarios u1 ON ch.usuario_id = u1.id
+                LEFT JOIN usuarios u2 ON ch.tecnico_id = u2.id
+                LEFT JOIN ativos a ON ch.ativo_id = a.id
+                LEFT JOIN locais l ON ch.local_id = l.id
+                WHERE ch.id = ?
+            """, (chamado_id,))
+            chamado = cursor.fetchone()
+            if not chamado:
+                return jsonify({"erro": "Chamado não encontrado"}), 404
+            chamado_dict = dict(chamado)
+
+            cursor.execute("""
+                SELECT ct.*, u.nome_completo as usuario_nome
+                FROM chamado_tratativas ct
+                LEFT JOIN usuarios u ON ct.usuario_id = u.id
+                WHERE ct.chamado_id = ?
+                ORDER BY ct.data_hora DESC
+            """, (chamado_id,))
+            chamado_dict['tratativas'] = [dict(r) for r in cursor.fetchall()]
+
+            cursor.execute("""
+                SELECT cl.*, u.nome_completo as usuario_nome
+                FROM chamado_logs cl
+                LEFT JOIN usuarios u ON cl.usuario_id = u.id
+                WHERE cl.chamado_id = ?
+                ORDER BY cl.data_hora DESC
+            """, (chamado_id,))
+            chamado_dict['logs'] = [dict(r) for r in cursor.fetchall()]
+
+        return jsonify(chamado_dict)
+    except Exception as e:
+        return jsonify({"erro": f"Erro ao buscar chamado: {str(e)}"}), 500
+
+
+@api_bp.route('/chamados', methods=['POST'])
+def criar_chamado():
+    dados = request.get_json()
+    if not dados:
+        return jsonify({"erro": "Dados obrigatórios"}), 400
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                INSERT INTO chamados
+                (numero, usuario_id, tecnico_id, ativo_id, local_id, titulo, descricao,
+                 categoria, prioridade, status, observacoes_internas)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Aberto', ?)
+            """, (
+                dados.get('numero', f"CH-{datetime.now().strftime('%Y-%m%d-%H%M')}"),
+                dados.get('usuario_id'),
+                dados.get('tecnico_id'),
+                dados.get('ativo_id'),
+                dados.get('local_id'),
+                dados.get('titulo'),
+                dados.get('descricao'),
+                dados.get('categoria'),
+                dados.get('prioridade', 'Média'),
+                dados.get('observacoes_internas')
+            ))
+            chamado_id = cursor.lastrowid
+
+            cursor.execute("""
+                INSERT INTO chamado_logs (chamado_id, campo_alterado, valor_anterior, valor_novo, usuario_id)
+                VALUES (?, 'status', NULL, 'Aberto', ?)
+            """, (chamado_id, dados.get('usuario_id')))
+            conn.commit()
+        return jsonify({"mensagem": "Chamado criado", "id": chamado_id}), 201
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+@api_bp.route('/chamados/<int:chamado_id>', methods=['PATCH'])
+def atualizar_chamado(chamado_id):
+    dados = request.get_json()
+    if not dados:
+        return jsonify({"erro": "Corpo vazio"}), 400
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM chamados WHERE id = ?", (chamado_id,))
+            chamado_atual = cursor.fetchone()
+            if not chamado_atual:
+                return jsonify({"erro": "Chamado não encontrado"}), 404
+
+            campos_permitidos = ['titulo', 'descricao', 'categoria', 'prioridade', 'status',
+                                'tecnico_id', 'ativo_id', 'local_id', 'observacoes_internas']
+            campos = []
+            params = []
+            for campo in campos_permitidos:
+                if campo in dados:
+                    valor_anterior = chamado_atual[campo]
+                    valor_novo = dados[campo]
+                    if valor_anterior != valor_novo:
+                        campos.append(f"{campo} = ?")
+                        params.append(valor_novo)
+                        cursor.execute("""
+                            INSERT INTO chamado_logs (chamado_id, campo_alterado, valor_anterior, valor_novo, usuario_id)
+                            VALUES (?, ?, ?, ?, ?)
+                        """, (chamado_id, campo, str(valor_anterior), str(valor_novo), dados.get('usuario_alterou')))
+
+            if campos:
+                params.append(chamado_id)
+                cursor.execute(
+                    f"UPDATE chamados SET {', '.join(campos)} WHERE id = ?",
+                    params
+                )
+                if dados.get('status') == 'Fechado':
+                    cursor.execute("UPDATE chamados SET data_fechamento = CURRENT_TIMESTAMP WHERE id = ?", (chamado_id,))
+            conn.commit()
+        return jsonify({"mensagem": "Chamado atualizado"}), 200
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+@api_bp.route('/chamados/<int:chamado_id>', methods=['DELETE'])
+def excluir_chamado(chamado_id):
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM chamado_logs WHERE chamado_id = ?", (chamado_id,))
+            cursor.execute("DELETE FROM chamado_tratativas WHERE chamado_id = ?", (chamado_id,))
+            cursor.execute("DELETE FROM chamados WHERE id = ?", (chamado_id,))
+            conn.commit()
+        return jsonify({"mensagem": "Chamado excluído"}), 200
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+# ── TRATATIVAS ─────────────────────────────────────────────────────────────
+
+@api_bp.route('/chamados/<int:chamado_id>/tratativas', methods=['GET'])
+def listar_tratativas(chamado_id):
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT ct.*, u.nome_completo as usuario_nome
+                FROM chamado_tratativas ct
+                LEFT JOIN usuarios u ON ct.usuario_id = u.id
+                WHERE ct.chamado_id = ?
+                ORDER BY ct.data_hora DESC
+            """, (chamado_id,))
+            return jsonify([dict(r) for r in cursor.fetchall()])
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+@api_bp.route('/chamados/<int:chamado_id>/tratativas', methods=['POST'])
+def adicionar_tratativa(chamado_id):
+    dados = request.get_json()
+    if not dados or not dados.get('descricao'):
+        return jsonify({"erro": "Descrição obrigatória"}), 400
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                INSERT INTO chamado_tratativas (chamado_id, usuario_id, tipo, descricao)
+                VALUES (?, ?, ?, ?)
+            """, (chamado_id, dados.get('usuario_id'), dados.get('tipo', 'Resposta'), dados['descricao']))
+            tratativa_id = cursor.lastrowid
+
+            cursor.execute("""
+                INSERT INTO chamado_logs (chamado_id, campo_alterado, valor_anterior, valor_novo, usuario_id)
+                VALUES (?, 'tratativa', NULL, ?, ?)
+            """, (chamado_id, dados['descricao'][:100], dados.get('usuario_id')))
+            conn.commit()
+        return jsonify({"mensagem": "Tratativa adicionada", "id": tratativa_id}), 201
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500
+
+
+# ── TERMOS DE RESPONSABILIDADE ─────────────────────────────────────────────
+
+@api_bp.route('/chamados/<int:chamado_id>/termo', methods=['POST'])
+def gerar_termo_responsabilidade(chamado_id):
+    """Gera Termo de Responsabilidade preenchendo o template .docx"""
+    try:
+        from docx import Document
+        from io import BytesIO
+
+        dados_modal = request.get_json()
+        if not dados_modal or not dados_modal.get('cpf'):
+            return jsonify({"erro": "CPF é obrigatório"}), 400
+
+        # Busca dados do chamado + usuário + ativo
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT ch.*, 
+                       u.nome_completo, u.matricula as matricula_cadastrada,
+                       c.nome as cargo_nome, 
+                       s.nome as setor_nome,
+                       l.nome as local_nome,
+                       a.codigo_ativo, a.patrimonio, a.descricao as ativo_descricao,
+                       a.numero_serie, a.tipo_ativo, a.categoria
+                FROM chamados ch
+                LEFT JOIN usuarios u ON ch.usuario_id = u.id
+                LEFT JOIN cargos c ON u.cargo_id = c.id
+                LEFT JOIN setores s ON u.setor_id = s.id
+                LEFT JOIN locais l ON ch.local_id = l.id
+                LEFT JOIN ativos a ON ch.ativo_id = a.id
+                WHERE ch.id = ?
+            """, (chamado_id,))
+            row = cursor.fetchone()
+            if not row:
+                return jsonify({"erro": "Chamado não encontrado"}), 404
+            
+            # ✅ CORREÇÃO: Converte sqlite3.Row para dict
+            dados = dict(row)
+
+        # Carrega o template
+        template_path = os.path.join(
+            os.path.dirname(__file__), 
+            'docs', 'modelo_termo.docx'
+        )
+        if not os.path.exists(template_path):
+            return jsonify({"erro": "Template do termo não encontrado em src/docs/modelo_termo.docx"}), 500
+
+        doc = Document(template_path)
+
+        # Dados para substituição
+        hoje = datetime.now()
+        meses_pt = {
+            1: 'janeiro', 2: 'fevereiro', 3: 'março', 4: 'abril',
+            5: 'maio', 6: 'junho', 7: 'julho', 8: 'agosto',
+            9: 'setembro', 10: 'outubro', 11: 'novembro', 12: 'dezembro'
+        }
+
+        substituicoes = {
+            '{{NOME_USUARIO}}': dados.get('nome_completo') or 'N/A',
+            '{{CPF}}': dados_modal['cpf'],
+            '{{MODELO}}': dados.get('ativo_descricao') or 'N/A',
+            '{{NUMERO_SERIE}}': dados.get('numero_serie') or 'N/A',
+            '{{PATRIMONIO}}': dados.get('patrimonio') or 'N/A',
+            '{{DIA}}': str(hoje.day),
+            '{{MES}}': meses_pt.get(hoje.month, 'N/A'),
+            '{{ANO}}': str(hoje.year),
+        }
+
+        # Substitui placeholders em todos os parágrafos (preservando formatação)
+        for paragraph in doc.paragraphs:
+            for placeholder, valor in substituicoes.items():
+                if placeholder in paragraph.text:
+                    for run in paragraph.runs:
+                        if placeholder in run.text:
+                            run.text = run.text.replace(placeholder, valor)
+
+        # Salva o documento
+        filename = f"Termo_{dados.get('nome_completo', 'usuario').replace(' ', '_')}_{dados.get('codigo_ativo', 'sem_codigo')}.docx"
+        
+        upload_dir = os.path.join(os.path.dirname(__file__), 'uploads', 'termos')
+        os.makedirs(upload_dir, exist_ok=True)
+        filepath = os.path.join(upload_dir, filename)
+        doc.save(filepath)
+
+        # Retorna o arquivo para download
+        return send_file(
+            filepath,
+            as_attachment=True,
+            download_name=filename,
+            mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        )
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({"erro": f"Erro ao gerar termo: {str(e)}"}), 500
+    """Gera Termo de Responsabilidade preenchendo o template .docx"""
+    try:
+        from docx import Document
+        import locale
+        
+        # Define locale para português (meses por extenso)
+        try:
+            locale.setlocale(locale.LC_ALL, 'pt_BR.UTF-8')
+        except:
+            try:
+                locale.setlocale(locale.LC_ALL, 'Portuguese_Brazil.1252')
+            except:
+                pass  # Fallback: usa locale padrão
+        
+        dados_modal = request.get_json()
+        if not dados_modal or not dados_modal.get('cpf'):
+            return jsonify({"erro": "CPF é obrigatório"}), 400
+
+        # Busca dados do chamado + usuário + ativo
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT ch.*, 
+                       u.nome_completo, u.matricula as matricula_cadastrada,
+                       c.nome as cargo_nome, 
+                       s.nome as setor_nome,
+                       l.nome as local_nome,
+                       a.codigo_ativo, a.patrimonio, a.descricao as ativo_descricao,
+                       a.numero_serie, a.tipo_ativo, a.categoria
+                FROM chamados ch
+                LEFT JOIN usuarios u ON ch.usuario_id = u.id
+                LEFT JOIN cargos c ON u.cargo_id = c.id
+                LEFT JOIN setores s ON u.setor_id = s.id
+                LEFT JOIN locais l ON ch.local_id = l.id
+                LEFT JOIN ativos a ON ch.ativo_id = a.id
+                WHERE ch.id = ?
+            """, (chamado_id,))
+            dados = cursor.fetchone()
+            if not dados:
+                return jsonify({"erro": "Chamado não encontrado"}), 404
+
+        # Carrega o template
+        template_path = os.path.join(
+            os.path.dirname(__file__), 
+            'docs', 'modelo_termo.docx'
+        )
+        if not os.path.exists(template_path):
+            return jsonify({"erro": "Template do termo não encontrado em src/docs/modelo_termo.docx"}), 500
+
+        doc = Document(template_path)
+
+        # Dados para substituição
+        hoje = datetime.now()
+        meses_pt = {
+            1: 'janeiro', 2: 'fevereiro', 3: 'março', 4: 'abril',
+            5: 'maio', 6: 'junho', 7: 'julho', 8: 'agosto',
+            9: 'setembro', 10: 'outubro', 11: 'novembro', 12: 'dezembro'
+        }
+        
+        substituicoes = {
+            '{{NOME_USUARIO}}': dados['nome_completo'] or 'N/A',
+            '{{CPF}}': dados_modal['cpf'],
+            '{{MODELO}}': dados.get('ativo_descricao') or 'N/A',
+            '{{NUMERO_SERIE}}': dados.get('numero_serie') or 'N/A',
+            '{{PATRIMONIO}}': dados.get('patrimonio') or 'N/A',
+            '{{DIA}}': str(hoje.day),
+            '{{MES}}': meses_pt.get(hoje.month, 'N/A'),
+            '{{ANO}}': str(hoje.year),
+        }
+
+        # Substitui placeholders em todos os parágrafos
+        for paragraph in doc.paragraphs:
+            for placeholder, valor in substituicoes.items():
+                if placeholder in paragraph.text:
+                    # Preserva formatação substituindo em cada run
+                    for run in paragraph.runs:
+                        if placeholder in run.text:
+                            run.text = run.text.replace(placeholder, valor)
+
+        # Salva o documento
+        filename = f"Termo_{dados['nome_completo'].replace(' ', '_')}_{dados.get('codigo_ativo', 'sem_codigo')}.docx"
+        
+        # Cria pasta de uploads se não existir
+        upload_dir = os.path.join(os.path.dirname(__file__), 'uploads', 'termos')
+        os.makedirs(upload_dir, exist_ok=True)
+        
+        filepath = os.path.join(upload_dir, filename)
+        doc.save(filepath)
+
+        # Retorna o arquivo para download
+        return send_file(
+            filepath,
+            as_attachment=True,
+            download_name=filename,
+            mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        )
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({"erro": f"Erro ao gerar termo: {str(e)}"}), 500
+
+# ── ESTATÍSTICAS DE CHAMADOS ───────────────────────────────────────────────
+
+@api_bp.route('/chamados/estatisticas', methods=['GET'])
+def estatisticas_chamados():
+    try:
+        with get_db_connection() as conn:
+            cursor = conn.cursor()
+
+            cursor.execute("SELECT status, COUNT(*) as total FROM chamados GROUP BY status")
+            por_status = {r['status']: r['total'] for r in cursor.fetchall()}
+
+            cursor.execute("SELECT categoria, COUNT(*) as total FROM chamados GROUP BY categoria ORDER BY total DESC")
+            por_categoria = [dict(r) for r in cursor.fetchall()]
+
+            cursor.execute("SELECT COUNT(*) as total FROM chamados WHERE status = 'Aberto'")
+            abertos = cursor.fetchone()['total']
+
+            cursor.execute("SELECT COUNT(*) as total FROM chamados WHERE status = 'Em andamento'")
+            em_andamento = cursor.fetchone()['total']
+
+            cursor.execute("SELECT COUNT(*) as total FROM chamados WHERE status = 'Fechado'")
+            fechados = cursor.fetchone()['total']
+
+            cursor.execute("""
+                SELECT u.nome_completo, COUNT(ch.id) as total
+                FROM chamados ch
+                JOIN usuarios u ON ch.tecnico_id = u.id
+                WHERE ch.status != 'Aberto'
+                GROUP BY u.id
+                ORDER BY total DESC
+                LIMIT 10
+            """)
+            top_tecnicos = [dict(r) for r in cursor.fetchall()]
+
+        return jsonify({
+            "total_abertos": abertos,
+            "total_em_andamento": em_andamento,
+            "total_fechados": fechados,
+            "por_status": por_status,
+            "por_categoria": por_categoria,
+            "top_tecnicos": top_tecnicos
+        })
+    except Exception as e:
+        return jsonify({"erro": str(e)}), 500

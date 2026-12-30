@@ -1,0 +1,552 @@
+{% extends "base.html" %}
+
+{% block title %}Posse de Ativos{% endblock %}
+{% block page_title %}Posse de Ativos{% endblock %}
+{% block page_subtitle %}Histórico de entregas e devoluções{% endblock %}
+{% block breadcrumb_active %}Posse de Ativos{% endblock %}
+
+{% block content %}
+<div class="container-fluid" x-data="gerenciarPosseAtivos()" x-init="iniciar()">
+
+    <!-- Header -->
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-8">
+            <h2 class="mb-0">
+                <i class="fas fa-key me-2 text-warning"></i>Posse de Ativos
+            </h2>
+            <p class="text-muted mb-0">Histórico de entregas, devoluções e conformidade</p>
+        </div>
+        <div class="col-md-4 text-end">
+            <button class="btn btn-outline-secondary me-2" @click="exportarCSV()">
+                <i class="fas fa-file-csv me-1"></i>Exportar CSV
+            </button>
+            <button class="btn btn-outline-info" @click="verRelatorioConformidade()">
+                <i class="fas fa-chart-pie me-1"></i>Conformidade
+            </button>
+        </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body text-center">
+                    <i class="fas fa-hand-holding fa-2x text-success mb-2"></i>
+                    <div class="fs-4 fw-bold" x-text="estatisticas.total_ativas || 0"></div>
+                    <div class="text-muted small">Posse Ativa</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body text-center">
+                    <i class="fas fa-undo fa-2x text-info mb-2"></i>
+                    <div class="fs-4 fw-bold" x-text="estatisticas.total_devolvidas || 0"></div>
+                    <div class="text-muted small">Devolvidas</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body text-center">
+                    <i class="fas fa-laptop fa-2x text-primary mb-2"></i>
+                    <div class="fs-4 fw-bold" x-text="estatisticas.total_hardware || 0"></div>
+                    <div class="text-muted small">Hardware</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body text-center">
+                    <i class="fas fa-file-alt fa-2x text-purple mb-2"></i>
+                    <div class="fs-4 fw-bold" x-text="estatisticas.total_software || 0"></div>
+                    <div class="text-muted small">Software</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filtros -->
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label small text-muted">Usuário</label>
+                    <select class="form-select" x-model="filtroUsuario" @change="aplicarFiltros()">
+                        <option value="">Todos os Usuários</option>
+                        <template x-for="u in usuarios" :key="u.id">
+                            <option :value="u.id" x-text="u.nome_completo"></option>
+                        </template>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small text-muted">Status</label>
+                    <select class="form-select" x-model="filtroStatus" @change="aplicarFiltros()">
+                        <option value="">Todos</option>
+                        <option value="ativo">Ativo</option>
+                        <option value="devolvido">Devolvido</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small text-muted">Tipo</label>
+                    <select class="form-select" x-model="filtroTipo" @change="aplicarFiltros()">
+                        <option value="">Todos</option>
+                        <option value="hardware">Hardware</option>
+                        <option value="software">Software</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small text-muted">Buscar</label>
+                    <input type="text" class="form-control" placeholder="Código, patrimônio, descrição..."
+                           x-model="busca" @input="aplicarFiltros()">
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button class="btn btn-outline-secondary w-100" @click="limparFiltros()">
+                        <i class="fas fa-eraser me-1"></i>Limpar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Alerta de filtros ativos -->
+    <div class="alert alert-info py-2" x-show="possesFiltradas.length !== posses.length">
+        <i class="fas fa-filter me-2"></i>
+        Exibindo <strong x-text="possesFiltradas.length"></strong> de <strong x-text="posses.length"></strong> registros
+    </div>
+
+    <!-- Tabela -->
+    <div class="card">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3">Usuário</th>
+                            <th>Ativo</th>
+                            <th>Tipo</th>
+                            <th>Data Posse</th>
+                            <th>Chamado</th>
+                            <th>Status</th>
+                            <th>Data Devolução</th>
+                            <th class="text-end pe-3">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-if="possesFiltradas.length === 0">
+                            <tr>
+                                <td colspan="8">
+                                    <div class="text-center py-5 text-muted">
+                                        <i class="fas fa-inbox fa-3x mb-3"></i>
+                                        <p>Nenhum registro de posse encontrado</p>
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
+                        <template x-for="p in possesFiltradas" :key="p.id">
+                            <tr>
+                                <td class="ps-3">
+                                    <div class="fw-bold" x-text="p.usuario_nome || '-'"></div>
+                                    <small class="text-muted" x-show="p.observacoes" 
+                                           x-text="'Obs: ' + (p.observacoes || '').substring(0, 50)"></small>
+                                </td>
+                                <td>
+                                    <div class="fw-bold" x-text="p.codigo_ativo || '-'"></div>
+                                    <small class="text-muted" x-show="p.patrimonio" 
+                                           x-text="'Pat: ' + p.patrimonio"></small>
+                                    <br>
+                                    <small class="text-muted" x-show="p.descricao" 
+                                           x-text="p.descricao"></small>
+                                </td>
+                                <td>
+                                    <span class="badge"
+                                          :class="p.tipo === 'hardware' ? 'bg-primary' : 'bg-purple'"
+                                          x-text="p.tipo"></span>
+                                    <br>
+                                    <small class="text-muted" x-text="p.categoria || ''"></small>
+                                </td>
+                                <td class="small" x-text="formatarData(p.data_posse)"></td>
+                                <td>
+                                    <span class="badge bg-dark" x-show="p.chamado_id" 
+                                            x-text="'#' + p.chamado_id"></span>
+                                    <span x-show="!p.chamado_id" class="text-muted">-</span>
+                                </td>
+                                <td>
+                                    <span class="badge"
+                                          :class="p.status === 'ativo' ? 'bg-success' : 'bg-secondary'"
+                                          x-text="p.status"></span>
+                                </td>
+                                <td class="small" x-text="p.data_devolucao ? formatarData(p.data_devolucao) : '-'"></td>
+                                <td class="text-end pe-3">
+                                    <button class="btn btn-sm btn-outline-primary me-1" 
+                                            @click="verDetalhes(p)" 
+                                            title="Ver detalhes">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-warning me-1" 
+                                            @click="abrirModalDevolucao(p)" 
+                                            x-show="p.status === 'ativo'"
+                                            title="Registrar devolução">
+                                        <i class="fas fa-undo"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="card-footer bg-light text-muted small d-flex justify-content-between">
+            <span>Total: <strong x-text="possesFiltradas.length"></strong> registros</span>
+            <span x-show="possesFiltradas.length !== posses.length" class="fst-italic">(Filtros aplicados)</span>
+        </div>
+    </div>
+
+    <!-- Modal Detalhes -->
+    <div class="modal fade" id="modalDetalhes" tabindex="-1" x-ref="modalDetalhes">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">
+                        <i class="fas fa-info-circle me-2"></i>Detalhes da Posse
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" @click="fecharModalDetalhes()"></button>
+                </div>
+                <div class="modal-body" x-show="posseSelecionada">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Usuário</label>
+                            <div class="fw-bold" x-text="posseSelecionada?.usuario_nome || '-'"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Tipo</label>
+                            <div class="fw-bold" x-text="posseSelecionada?.tipo || '-'"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Código do Ativo</label>
+                            <div class="fw-bold" x-text="posseSelecionada?.codigo_ativo || '-'"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Patrimônio</label>
+                            <div class="fw-bold" x-text="posseSelecionada?.patrimonio || '-'"></div>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label small text-muted">Descrição</label>
+                            <div x-text="posseSelecionada?.descricao || '-'"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Número de Série</label>
+                            <div x-text="posseSelecionada?.numero_serie || '-'"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Categoria</label>
+                            <div x-text="posseSelecionada?.categoria || '-'"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Data da Posse</label>
+                            <div class="fw-bold" x-text="formatarDataHora(posseSelecionada?.data_posse)"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">Status</label>
+                            <span class="badge"
+                                  :class="posseSelecionada?.status === 'ativo' ? 'bg-success' : 'bg-secondary'"
+                                  x-text="posseSelecionada?.status"></span>
+                        </div>
+                        <div class="col-md-6" x-show="posseSelecionada?.data_devolucao">
+                            <label class="form-label small text-muted">Data da Devolução</label>
+                            <div class="fw-bold" x-text="formatarDataHora(posseSelecionada?.data_devolucao)"></div>
+                        </div>
+                        <div class="col-md-6" x-show="posseSelecionada?.chamado_id">
+                            <label class="form-label small text-muted">Chamado Vinculado</label>
+                            <span class="badge bg-dark" x-text="'#' + posseSelecionada?.chamado_id"></span>
+                        </div>
+                        <div class="col-md-12" x-show="posseSelecionada?.observacoes">
+                            <label class="form-label small text-muted">Observações</label>
+                            <div class="border rounded p-2 bg-light" x-text="posseSelecionada?.observacoes"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @click="fecharModalDetalhes()">Fechar</button>
+                    <button class="btn btn-warning" 
+                            x-show="posseSelecionada?.status === 'ativo'"
+                            @click="abrirModalDevolucao(posseSelecionada)">
+                        <i class="fas fa-undo me-1"></i>Registrar Devolução
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Devolução -->
+    <div class="modal fade" id="modalDevolucao" tabindex="-1" x-ref="modalDevolucao">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-warning text-dark">
+                    <h5 class="modal-title">
+                        <i class="fas fa-undo me-2"></i>Registrar Devolução
+                    </h5>
+                    <button type="button" class="btn-close" @click="fecharModalDevolucao()"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-warning">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        Você está prestes a registrar a devolução do ativo abaixo. Esta ação não pode ser desfeita.
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small text-muted">Ativo</label>
+                        <div class="fw-bold" x-text="devolucao?.codigo_ativo"></div>
+                        <small class="text-muted" x-text="devolucao?.descricao"></small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small text-muted">Usuário Atual</label>
+                        <div class="fw-bold" x-text="devolucao?.usuario_nome"></div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Motivo da Devolução (opcional)</label>
+                        <textarea class="form-control" x-model="motivoDevolucao" rows="3"
+                                  placeholder="Ex: Desligamento do colaborador, troca de equipamento, etc."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @click="fecharModalDevolucao()">Cancelar</button>
+                    <button class="btn btn-warning text-dark" @click="confirmarDevolucao()">
+                        <i class="fas fa-check me-1"></i>Confirmar Devolução
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .bg-purple { background-color: #6f42c1 !important; color: white !important; }
+</style>
+
+<script>
+function gerenciarPosseAtivos() {
+    return {
+        // Dados
+        posses: [],
+        possesFiltradas: [],
+        usuarios: [],
+        estatisticas: {
+            total_ativas: 0,
+            total_devolvidas: 0,
+            total_hardware: 0,
+            total_software: 0
+        },
+
+        // Filtros
+        filtroUsuario: '',
+        filtroStatus: 'ativo',
+        filtroTipo: '',
+        busca: '',
+
+        // Modais
+        modalDetalhes: null,
+        modalDevolucao: null,
+        posseSelecionada: null,
+        devolucao: null,
+        motivoDevolucao: '',
+
+        async iniciar() {
+            await Promise.all([
+                this.carregarPosses(),
+                this.carregarUsuarios()
+            ]);
+            this.possesFiltradas = this.posses;
+            this.calcularEstatisticas();
+        },
+
+        async carregarPosses() {
+            try {
+                const r = await fetch('/api/posse-ativos?status=ativo');
+                const ativas = await r.json();
+
+                const r2 = await fetch('/api/posse-ativos?status=devolvido');
+                const devolvidas = await r2.json();
+
+                this.posses = [...ativas, ...devolvidas];
+            } catch (e) {
+                console.error('Erro ao carregar posses:', e);
+                Swal.fire('Erro', 'Falha ao carregar registros de posse', 'error');
+            }
+        },
+
+        async carregarUsuarios() {
+            try {
+                const r = await fetch('/api/usuarios?dropdown=true');
+                this.usuarios = await r.json();
+            } catch (e) { console.error(e); }
+        },
+
+        calcularEstatisticas() {
+            this.estatisticas = {
+                total_ativas: this.posses.filter(p => p.status === 'ativo').length,
+                total_devolvidas: this.posses.filter(p => p.status === 'devolvido').length,
+                total_hardware: this.posses.filter(p => p.tipo === 'hardware').length,
+                total_software: this.posses.filter(p => p.tipo === 'software').length
+            };
+        },
+
+        aplicarFiltros() {
+            const busca = this.busca.toLowerCase();
+            this.possesFiltradas = this.posses.filter(p => {
+                const matchUsuario = !this.filtroUsuario || String(p.usuario_id) === String(this.filtroUsuario);
+                const matchStatus = !this.filtroStatus || p.status === this.filtroStatus;
+                const matchTipo = !this.filtroTipo || p.tipo === this.filtroTipo;
+                const matchBusca = !busca ||
+                    (p.codigo_ativo && p.codigo_ativo.toLowerCase().includes(busca)) ||
+                    (p.patrimonio && p.patrimonio.toLowerCase().includes(busca)) ||
+                    (p.descricao && p.descricao.toLowerCase().includes(busca)) ||
+                    (p.usuario_nome && p.usuario_nome.toLowerCase().includes(busca));
+                return matchUsuario && matchStatus && matchTipo && matchBusca;
+            });
+        },
+
+        limparFiltros() {
+            this.filtroUsuario = '';
+            this.filtroStatus = 'ativo';
+            this.filtroTipo = '';
+            this.busca = '';
+            this.possesFiltradas = this.posses;
+        },
+
+        verDetalhes(posse) {
+            this.posseSelecionada = posse;
+            this.modalDetalhes = new bootstrap.Modal(this.$refs.modalDetalhes);
+            this.modalDetalhes.show();
+        },
+
+        fecharModalDetalhes() {
+            if (this.modalDetalhes) this.modalDetalhes.hide();
+            this.posseSelecionada = null;
+        },
+
+        abrirModalDevolucao(posse) {
+            this.devolucao = posse;
+            this.motivoDevolucao = '';
+            this.modalDevolucao = new bootstrap.Modal(this.$refs.modalDevolucao);
+            this.modalDevolucao.show();
+        },
+
+        fecharModalDevolucao() {
+            if (this.modalDevolucao) this.modalDevolucao.hide();
+            this.devolucao = null;
+            this.motivoDevolucao = '';
+        },
+
+        async confirmarDevolucao() {
+            if (!this.devolucao) return;
+
+            const result = await Swal.fire({
+                title: 'Confirmar Devolução?',
+                html: `
+                    <p>Você está registrando a devolução do ativo:</p>
+                    <p><strong>${this.devolucao.codigo_ativo}</strong></p>
+                    <p class="text-muted">${this.devolucao.descricao || ''}</p>
+                    ${this.motivoDevolucao ? `<p><em>Motivo: ${this.motivoDevolucao}</em></p>` : ''}
+                `,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ffc107',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Sim, registrar devolução',
+                cancelButtonText: 'Cancelar'
+            });
+
+            if (result.isConfirmed) {
+                try {
+                    const r = await fetch(`/api/posse-ativos/${this.devolucao.id}/devolver`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            usuario_devolveu: 1,
+                            motivo: this.motivoDevolucao
+                        })
+                    });
+
+                    if (r.ok) {
+                        Toast.fire({ icon: 'success', title: 'Devolução registrada com sucesso!' });
+                        this.fecharModalDevolucao();
+                        await this.carregarPosses();
+                        this.aplicarFiltros();
+                        this.calcularEstatisticas();
+                    } else {
+                        const d = await r.json();
+                        Swal.fire('Erro', d.erro || 'Falha ao registrar devolução', 'error');
+                    }
+                } catch (e) {
+                    Swal.fire('Erro', 'Falha na comunicação com o servidor', 'error');
+                }
+            }
+        },
+
+        exportarCSV() {
+            if (this.possesFiltradas.length === 0) {
+                Swal.fire('Atenção', 'Nenhum dado para exportar', 'warning');
+                return;
+            }
+
+            const headers = [
+                'usuario_nome', 'codigo_ativo', 'patrimonio', 'descricao',
+                'tipo', 'categoria', 'data_posse', 'status', 'data_devolucao',
+                'chamado_id', 'observacoes'
+            ];
+
+            let csv = headers.join(';') + '\n';
+            this.possesFiltradas.forEach(p => {
+                const row = headers.map(h => {
+                    const val = p[h] || '';
+                    return `"${String(val).replace(/"/g, '""')}"`;
+                });
+                csv += row.join(';') + '\n';
+            });
+
+            const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `posse_ativos_${new Date().toISOString().split('T')[0]}.csv`;
+            link.click();
+
+            Toast.fire({ icon: 'success', title: `CSV exportado com ${this.possesFiltradas.length} registros` });
+        },
+
+        verRelatorioConformidade() {
+            Swal.fire({
+                title: 'Relatório de Conformidade',
+                html: `
+                    <div class="text-start">
+                        <p><strong>Total de Posse Ativa:</strong> ${this.estatisticas.total_ativas}</p>
+                        <p><strong>Total Devolvido:</strong> ${this.estatisticas.total_devolvidas}</p>
+                        <p><strong>Hardware:</strong> ${this.estatisticas.total_hardware}</p>
+                        <p><strong>Software:</strong> ${this.estatisticas.total_software}</p>
+                        <hr>
+                        <p class="text-muted small">
+                            Em breve: integração com perfis de cargo para mostrar 
+                            usuários com acessos pendentes ao SharePoint.
+                        </p>
+                    </div>
+                `,
+                icon: 'info',
+                confirmButtonText: 'Fechar'
+            });
+        },
+
+        formatarData(d) {
+            if (!d) return '-';
+            return new Date(d).toLocaleDateString('pt-BR');
+        },
+
+        formatarDataHora(d) {
+            if (!d) return '-';
+            return new Date(d).toLocaleString('pt-BR');
+        }
+    }
+}
+</script>
+{% endblock %}

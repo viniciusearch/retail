@@ -18,6 +18,7 @@ def get_db_connection():
     """Context manager para conexão com o banco de dados SQLite."""
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON;")
     try:
         yield conn
     except Exception as e:
@@ -604,6 +605,9 @@ def buscar_ativos(filtros: Optional[Dict[str, Any]] = None) -> List[sqlite3.Row]
             if filtros.get('usuario'):
                 query += " AND u.nome_completo LIKE ?"
                 params.append(f"%{filtros['usuario']}%")
+            if filtros.get('local_nome'):
+                query += " AND l.nome LIKE ?"
+                params.append(f"%{filtros['local_nome']}%")
             if filtros.get('hostname'):
                 query += " AND hostname LIKE ?"
                 params.append(f"%{filtros['hostname']}%")

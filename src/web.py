@@ -383,3 +383,15 @@ def gerenciar_programas():
 def gerenciar_atividades():
     """Página de processamento de relatórios de atividades (PDF → JSON)."""
     return render_template('gerenciar_atividades.html')
+
+@web_bp.route('/chamados')
+@login_required_wrapper
+def gerenciar_chamados():
+    """Página de gerenciamento de chamados (Helpdesk)"""
+    return render_template('gerenciar_chamados.html')
+
+@web_bp.route('/posse-ativos')
+@login_required_wrapper
+def gerenciar_posse_ativos():
+    """Página de histórico de posse de ativos"""
+    return render_template('gerenciar_posse_ativos.html')
